@@ -2035,6 +2035,7 @@ class SSH2
                                     break;
                                 }
                             }
+                            // @phpstan-ignore booleanAnd.rightAlwaysFalse (The loop above stops at the first array or string, so it never finds both and keyboard-interactive never gets the array.)
                             if ($hasArray && $hasString) {
                                 foreach ($args as $arg) {
                                     if (is_array($arg)) {
