@@ -1801,9 +1801,8 @@ class SFTP extends SSH2
 
         if ($recursive) {
             $i = 0;
-            $result = $this->setstat_recursive($filename, $attr, $i);
-            $this->read_put_responses($i);
-            return $result;
+            // after a failure, $i can count replies that were already read, so precheck() reads the rest instead
+            return $this->setstat_recursive($filename, $attr, $i) && $this->read_put_responses($i);
         }
 
         $packet = Strings::packSSH2('s', $filename);
@@ -2659,9 +2658,8 @@ class SFTP extends SSH2
             }
 
             $i = 0;
-            $result = $this->delete_recursive($path, $i);
-            $this->read_put_responses($i);
-            return $result;
+            // after a failure, $i can count replies that were already read, so precheck() reads the rest instead
+            return $this->delete_recursive($path, $i) && $this->read_put_responses($i);
         }
 
         $this->remove_from_stat_cache($path);

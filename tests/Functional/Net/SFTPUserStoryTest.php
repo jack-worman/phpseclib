@@ -916,4 +916,40 @@ class SFTPUserStoryTest extends PhpseclibFunctionalTestCase
 
         $sftp->delete($fifo);
     }
+
+    public function testFailedRecursiveDelete()
+    {
+        $sftp = new SFTP($this->getEnv('SSH_HOSTNAME'));
+        $this->assertTrue($sftp->login($this->getEnv('SSH_USERNAME'), $this->getEnv('SSH_PASSWORD')));
+
+        $dir = uniqid('phpseclib-sftp-delete-');
+        $this->assertTrue($sftp->mkdir("$dir/locked", -1, true));
+        $this->assertTrue($sftp->put("$dir/locked/file.txt", 'zzzzz'));
+        $this->assertTrue($sftp->mkdir("$dir/subdir"));
+        $this->assertTrue($sftp->put("$dir/subdir/file.txt", 'zzzzz'));
+        // a directory that can't be listed can't be emptied either, so removing it fails
+        $sftp->chmod(0, "$dir/locked");
+
+        $this->assertFalse($sftp->delete($dir));
+        $this->assertTrue($sftp->is_dir("$dir/locked"));
+
+        $sftp->chmod(0755, "$dir/locked");
+        $this->assertTrue($sftp->delete($dir));
+    }
+
+    public function testFailedRecursiveChown()
+    {
+        $sftp = new SFTP($this->getEnv('SSH_HOSTNAME'));
+        $this->assertTrue($sftp->login($this->getEnv('SSH_USERNAME'), $this->getEnv('SSH_PASSWORD')));
+
+        $dir = uniqid('phpseclib-sftp-chown-');
+        $this->assertTrue($sftp->mkdir("$dir/subdir", -1, true));
+        $this->assertTrue($sftp->put("$dir/file.txt", 'zzzzz'));
+        $this->assertTrue($sftp->put("$dir/subdir/file.txt", 'zzzzz'));
+
+        // only root can give a file to root
+        $this->assertFalse($sftp->chown($dir, 0, true));
+
+        $this->assertTrue($sftp->delete($dir));
+    }
 }
