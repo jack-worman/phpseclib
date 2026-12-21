@@ -24,13 +24,13 @@ use phpseclib4\Exception\{
 };
 
 use function abs;
+use function array_change_key_case;
 use function array_key_exists;
 use function array_reverse;
 use function basename;
 use function bindec;
 use function ceil;
 use function chr;
-use function class_exists;
 use function count;
 use function decbin;
 use function hexdec;
@@ -45,6 +45,7 @@ use function str_pad;
 use function str_repeat;
 use function strlen;
 use function strpos;
+use function strtolower;
 use function substr;
 
 /**
@@ -78,6 +79,14 @@ use function substr;
 abstract class Engine implements \JsonSerializable, \Stringable
 {
     public const ENGINE_DIR = '';
+
+    /**
+     * Modular Exponentiation Engines
+     *
+     * @see self::setModExpEngine()
+     * @var array<string, class-string>
+     */
+    public const MODEXP_ENGINES = [];
     public const FAST_BITWISE = false;
 
     /** @final */
@@ -255,13 +264,16 @@ abstract class Engine implements \JsonSerializable, \Stringable
      */
     public static function setModExpEngine(string $engine): void
     {
-        $fqengine = '\\phpseclib4\\Math\\BigInteger\\Engines\\' . static::ENGINE_DIR . '\\' . $engine;
-        if (!class_exists($fqengine) || !method_exists($fqengine, 'isValidEngine')) {
+        $engines = array_change_key_case(static::MODEXP_ENGINES);
+        $lower = strtolower($engine);
+        if (!isset($engines[$lower])) {
             throw new BadConfigurationException("$engine is not a valid engine");
         }
+        $fqengine = $engines[$lower];
         if (!$fqengine::isValidEngine()) {
             throw new BadConfigurationException("$engine is not setup correctly on this system");
         }
+        /** @var class-string<static> $fqengine */
         static::$modexpEngine[static::class] = $fqengine;
     }
 
@@ -1102,7 +1114,7 @@ abstract class Engine implements \JsonSerializable, \Stringable
         $class = static::class;
 
         $fqengine = !method_exists(static::$modexpEngine[static::class], 'reduce') ?
-            '\\phpseclib4\\Math\\BigInteger\\Engines\\' . static::ENGINE_DIR . '\\DefaultEngine' :
+            static::MODEXP_ENGINES['DefaultEngine'] :
             static::$modexpEngine[static::class];
         if (method_exists($fqengine, 'generateCustomReduction')) {
             $func = $fqengine::generateCustomReduction($this, static::class);
