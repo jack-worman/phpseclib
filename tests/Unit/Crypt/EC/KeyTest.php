@@ -1191,4 +1191,28 @@ AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE=
         $this->expectException(NoKeyLoadedException::class);
         PublicKeyLoader::load('ecdsa-sha2-nistp256 ' . base64_encode($blob));
     }
+
+    /**
+     * The curve name in a private key needs to match the key type too
+     */
+    public function testOpenSSHPrivateKeyWithMismatchedCurve()
+    {
+        // ecdsa-sha2-nistp384 key
+        $key = '-----BEGIN OPENSSH PRIVATE KEY-----
+b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAiAAAABNlY2RzYS
+1zaGEyLW5pc3RwMzg0AAAACG5pc3RwMzg0AAAAYQQrMFZ5PoJ0D4Gsf5pkXLeXVz3ar5F6
+jcFOox0TXh/+Pom+E/LJepba0P1rSCskbiSwV3i5LYpwXWlQ/Mx+P1Zsejy6kkttub/6oo
+9vuGmXqbLQa2j7jlIAtOIoli0JC1kAAADgqnN5MqpzeTIAAAATZWNkc2Etc2hhMi1uaXN0
+cDM4NAAAAAhuaXN0cDM4NAAAAGEEKzBWeT6CdA+BrH+aZFy3l1c92q+Reo3BTqMdE14f/j
+6JvhPyyXqW2tD9a0grJG4ksFd4uS2KcF1pUPzMfj9WbHo8upJLbbm/+qKPb7hpl6my0Gto
++45SALTiKJYtCQtZAAAAMQCA3W/6tGfhhQEbD0hO/LcHkXmbOYycqm59ib+/I5RHDHmrR7
+MrQqmushYuQeuAHNUAAAAXcGhwc2VjbGliLWdlbmVyYXRlZC1rZXk=
+-----END OPENSSH PRIVATE KEY-----';
+        $this->assertSame('secp384r1', PublicKeyLoader::load($key)->getCurve());
+
+        // change the key type to ecdsa-sha2-nistp256 in both the public and the private part but leave the curve as nistp384
+        $blob = str_replace('ecdsa-sha2-nistp384', 'ecdsa-sha2-nistp256', base64_decode(preg_replace('#-.*-|\s#', '', $key)));
+        $this->expectException(NoKeyLoadedException::class);
+        PublicKeyLoader::load("-----BEGIN OPENSSH PRIVATE KEY-----\n" . chunk_split(base64_encode($blob), 70, "\n") . '-----END OPENSSH PRIVATE KEY-----');
+    }
 }
