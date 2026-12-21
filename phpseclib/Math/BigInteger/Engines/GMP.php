@@ -20,6 +20,7 @@ use phpseclib4\Exception\{
     DivisionByZeroException,
     InvalidArgumentException
 };
+use phpseclib4\Math\BigInteger\Engines\GMP\DefaultEngine;
 
 use function abs;
 use function chr;
@@ -73,6 +74,16 @@ class GMP extends Engine
      * Holds the BigInteger's value
      */
     protected string|\GMP $value;
+
+    /**
+     * Modular Exponentiation Engines
+     *
+     * @see self::setModExpEngine()
+     * @var array<string, class-string>
+     */
+    public const MODEXP_ENGINES = [
+        'DefaultEngine' => DefaultEngine::class
+    ];
 
     /**
      * Test for engine validity

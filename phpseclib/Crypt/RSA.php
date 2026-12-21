@@ -56,6 +56,7 @@ declare(strict_types=1);
 namespace phpseclib4\Crypt;
 
 use phpseclib4\Crypt\Common\AsymmetricKey;
+use phpseclib4\Crypt\RSA\Formats\Keys;
 use phpseclib4\Crypt\RSA\Formats\Keys\PSS;
 use phpseclib4\Crypt\RSA\{PrivateKey, PublicKey};
 use phpseclib4\Exception\{
@@ -102,6 +103,26 @@ abstract class RSA extends AsymmetricKey
      * @var string
      */
     public const ALGORITHM = 'RSA';
+
+    /**
+     * Key Formats
+     *
+     * @see AsymmetricKey::loadPlugins()
+     * @var array<string, list<class-string>>
+     */
+    protected static array $formats = [
+        'Keys' => [
+            Keys\JWK::class,
+            Keys\MSBLOB::class,
+            Keys\OpenSSH::class,
+            Keys\PKCS1::class,
+            Keys\PKCS8::class,
+            PSS::class,
+            Keys\PuTTY::class,
+            Keys\Raw::class,
+            Keys\XML::class
+        ]
+    ];
 
     /**
      * Use {@link http://en.wikipedia.org/wiki/Optimal_Asymmetric_Encryption_Padding Optimal Asymmetric Encryption Padding}

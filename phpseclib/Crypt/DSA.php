@@ -33,6 +33,7 @@ namespace phpseclib4\Crypt;
 
 use phpseclib4\Crypt\Common\AsymmetricKey;
 use phpseclib4\Crypt\DSA\{Parameters, PrivateKey, PublicKey};
+use phpseclib4\Crypt\DSA\Formats\{Keys, Signature};
 use phpseclib4\Exception\{
     BadConfigurationException,
     BadMethodCallException,
@@ -63,6 +64,28 @@ abstract class DSA extends AsymmetricKey
      * @var string
      */
     public const ALGORITHM = 'DSA';
+
+    /**
+     * Key and Signature Formats
+     *
+     * @see AsymmetricKey::loadPlugins()
+     * @var array<string, list<class-string>>
+     */
+    protected static array $formats = [
+        'Keys' => [
+            Keys\OpenSSH::class,
+            Keys\PKCS1::class,
+            Keys\PKCS8::class,
+            Keys\PuTTY::class,
+            Keys\Raw::class,
+            Keys\XML::class
+        ],
+        'Signature' => [
+            Signature\ASN1::class,
+            Signature\Raw::class,
+            Signature\SSH2::class
+        ]
+    ];
 
     /**
      * DSA Prime P
