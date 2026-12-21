@@ -33,7 +33,7 @@ use phpseclib4\Exception\{
     UnexpectedValueException,
     UnsupportedValueException
 };
-use phpseclib4\File\ASN1\{Constructed, Element, MalformedData};
+use phpseclib4\File\ASN1\{Constructed, Element, MalformedData, OIDs};
 use phpseclib4\File\ASN1\Types\{
     BMPString,
     BaseType,
@@ -78,7 +78,6 @@ use function array_unshift;
 use function bindec;
 use function chr;
 use function chunk_split;
-use function class_exists;
 use function count;
 use function date_default_timezone_get;
 use function explode;
@@ -221,6 +220,22 @@ abstract class ASN1
     public const EXCEPTIONS_EVERY_TIME = 0;
     public const BLOB_ON_BAD_ELEMENT = 1;
     public const BLOB_ON_INCOMPLETE_ELEMENT = 2;
+
+    /**
+     * OID Classes
+     *
+     * @see self::loadOIDs()
+     * @var array<string, class-string>
+     */
+    private const OID_CLASSES = [
+        'CMS' => OIDs\CMS::class,
+        'Curves' => OIDs\Curves::class,
+        'EC' => OIDs\EC::class,
+        'Hashes' => OIDs\Hashes::class,
+        'PFX' => OIDs\PFX::class,
+        'PKCS8' => OIDs\PKCS8::class,
+        'X509' => OIDs\X509::class,
+    ];
 
     /**
      * ASN.1 object identifiers
@@ -1592,10 +1607,10 @@ abstract class ASN1
             self::$oids = array_flip(self::$reverseOIDs);
             return;
         }
-        $class = 'phpseclib4\File\ASN1\OIDs\\' . $oids;
-        if (!class_exists($class)) {
+        if (!isset(self::OID_CLASSES[$oids])) {
             return;
         }
+        $class = self::OID_CLASSES[$oids];
         self::$reverseOIDs += $class::OIDs;
         self::$oids = array_flip(self::$reverseOIDs);
     }
@@ -1605,14 +1620,7 @@ abstract class ASN1
         if (self::$allOIDsLoaded) {
             return;
         }
-        foreach (new \DirectoryIterator(__DIR__ . '/ASN1/OIDs/') as $file) {
-            if ($file->getExtension() !== 'php') {
-                continue;
-            }
-            $name = $file->getBasename('.php');
-            if ($name[0] === '.') {
-                continue;
-            }
+        foreach (array_keys(self::OID_CLASSES) as $name) {
             self::loadOIDs($name);
         }
     }
