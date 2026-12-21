@@ -46,6 +46,19 @@ class BigInteger implements \JsonSerializable
     private static $mainEngine;
 
     /**
+     * Main Engines
+     *
+     * @see self::setEngine()
+     * @var array<string, class-string<Engine>>
+     */
+    private static $mainEngines = [
+        'BCMath' => BigInteger\Engines\BCMath::class,
+        'GMP' => BigInteger\Engines\GMP::class,
+        'PHP32' => BigInteger\Engines\PHP32::class,
+        'PHP64' => BigInteger\Engines\PHP64::class
+    ];
+
+    /**
      * Selected Engines
      *
      * @var list<string>
@@ -90,14 +103,15 @@ class BigInteger implements \JsonSerializable
     {
         self::$engines = [];
 
-        $fqmain = 'phpseclib3\\Math\\BigInteger\\Engines\\' . $main;
-        if (!class_exists($fqmain) || !method_exists($fqmain, 'isValidEngine')) {
+        $mainEngines = array_change_key_case(self::$mainEngines);
+        $lower = strtolower($main);
+        if (!isset($mainEngines[$lower])) {
             throw new \InvalidArgumentException("$main is not a valid engine");
         }
+        $fqmain = $mainEngines[$lower];
         if (!$fqmain::isValidEngine()) {
             throw new BadConfigurationException("$main is not setup correctly on this system");
         }
-        /** @var class-string<Engine> $fqmain */
         self::$mainEngine = $fqmain;
 
         $found = false;
