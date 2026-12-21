@@ -569,6 +569,27 @@ class SFTP extends SSH2
      */
     private function partial_init_sftp_connection()
     {
+        // like exec(), this gets the full timeout, whatever logging in or an earlier call used up
+        $this->curTimeout = $this->timeout ?: false;
+        $this->is_timeout = false;
+
+        try {
+            return $this->open_sftp_channel();
+        } catch (TimeoutException $e) {
+            // the channel is left half open, so SFTP couldn't be started again on this connection
+            $this->disconnect_helper(NET_SSH2_DISCONNECT_BY_APPLICATION);
+            throw $e;
+        }
+    }
+
+    /**
+     * Opens the SFTP channel and gets the server's SFTP version
+     *
+     * @throws \UnexpectedValueException on receipt of unexpected packets
+     * @return bool
+     */
+    private function open_sftp_channel()
+    {
         $this->open_channel(self::CHANNEL, true);
 
         $packet = Strings::packSSH2(
@@ -608,7 +629,7 @@ class SFTP extends SSH2
                 return false;
             }
         } elseif ($response === true && $this->isTimeout()) {
-            return false;
+            throw new TimeoutException('Timed out waiting for the server to start SFTP');
         }
 
         $this->channel_status[self::CHANNEL] = NET_SSH2_MSG_CHANNEL_DATA;
