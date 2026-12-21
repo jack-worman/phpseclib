@@ -57,7 +57,7 @@ use phpseclib4\Net\SFTP\{
     PacketType as SFTPPacketType,
     StatusCode
 };
-use phpseclib4\Net\SSH2\MessageType as SSH2MessageType;
+use phpseclib4\Net\SSH2\{DisconnectReason, MessageType as SSH2MessageType};
 
 /**
  * Pure-PHP implementations of SFTP.
@@ -374,6 +374,24 @@ class SFTP extends SSH2
      * Partially initialize an SFTP connection
      */
     private function partial_init_sftp_connection(): void
+    {
+        // like exec(), this gets the full timeout, whatever logging in or an earlier call used up
+        $this->curTimeout = $this->timeout ?: false;
+        $this->is_timeout = false;
+
+        try {
+            $this->open_sftp_channel();
+        } catch (TimeoutException $e) {
+            // the channel is left half open, so SFTP couldn't be started again on this connection
+            $this->disconnect_helper(DisconnectReason::BY_APPLICATION);
+            throw $e;
+        }
+    }
+
+    /**
+     * Opens the SFTP channel and gets the server's SFTP version
+     */
+    private function open_sftp_channel(): void
     {
         $this->open_channel(self::CHANNEL, true);
 
