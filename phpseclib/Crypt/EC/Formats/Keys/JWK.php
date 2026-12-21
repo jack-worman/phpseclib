@@ -18,12 +18,10 @@ namespace phpseclib4\Crypt\EC\Formats\Keys;
 use phpseclib4\Common\Functions\Strings;
 use phpseclib4\Crypt\Common\Formats\Keys\JWK as Progenitor;
 use phpseclib4\Crypt\EC\BaseCurves\{Base as BaseCurve, Prime, TwistedEdwards as TwistedEdwardsCurve};
-use phpseclib4\Crypt\EC\Curves\{Ed25519, secp256k1, secp256r1, secp384r1, secp521r1};
+use phpseclib4\Crypt\EC\Curves\{Ed25519, Ed448, nistp256, nistp384, nistp521, secp256k1, secp256r1, secp384r1, secp521r1};
 use phpseclib4\Exception\{InvalidArgumentException, UnexpectedValueException, UnsupportedCurveException};
 use phpseclib4\Math\BigInteger;
 use phpseclib4\Math\Common\FiniteField\Integer;
-
-use function str_replace;
 
 /**
  * JWK Formatted EC Handler
@@ -62,38 +60,31 @@ abstract class JWK extends Progenitor
 
         switch ($key->kty) {
             case 'EC':
-                switch ($key->crv) {
-                    case 'P-256':
-                    case 'P-384':
-                    case 'P-521':
-                    case 'secp256k1':
-                        break;
-                    default:
-                        throw new UnsupportedCurveException('Only P-256, P-384, P-521 and secp256k1 curves are accepted (' . $key->crv . ' provided)');
-                }
+                $curve = match ($key->crv) {
+                    'P-256' => new nistp256(),
+                    'P-384' => new nistp384(),
+                    'P-521' => new nistp521(),
+                    'secp256k1' => new secp256k1(),
+                    default => throw new UnsupportedCurveException('Only P-256, P-384, P-521 and secp256k1 curves are accepted (' . $key->crv . ' provided)'),
+                };
                 break;
             case 'OKP':
-                switch ($key->crv) {
-                    case 'Ed25519':
-                    case 'Ed448':
-                        break;
-                    default:
-                        throw new UnsupportedCurveException('Only Ed25519 and Ed448 curves are accepted (' . $key->crv . ' provided)');
-                }
+                $curve = match ($key->crv) {
+                    'Ed25519' => new Ed25519(),
+                    'Ed448' => new Ed448(),
+                    default => throw new UnsupportedCurveException('Only Ed25519 and Ed448 curves are accepted (' . $key->crv . ' provided)'),
+                };
                 break;
             default:
                 throw new UnexpectedValueException('Only EC and OKP JWK keys are supported');
         }
-
-        $curve = '\phpseclib4\Crypt\EC\Curves\\' . str_replace('P-', 'nistp', $key->crv);
-        $curve = new $curve();
 
         if ($curve instanceof TwistedEdwardsCurve) {
             $QA = self::extractPoint(Strings::base64url_decode($key->x), $curve);
             if (!isset($key->d)) {
                 return ['curve' => $curve, 'QA' => $QA];
             }
-            $arr = $curve->extractSecret(Strings::base64url_decode($key->d)); // @phpstan-ignore method.notFound (Built-in Ed25519 and Ed448 curves provide extractSecret().)
+            $arr = $curve->extractSecret(Strings::base64url_decode($key->d));
             return ['curve' => $curve, 'QA' => $QA] + $arr;
         }
 
