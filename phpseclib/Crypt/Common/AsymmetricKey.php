@@ -79,6 +79,14 @@ abstract class AsymmetricKey
     private static $invisiblePlugins = [];
 
     /**
+     * Key and Signature Formats
+     *
+     * @see self::loadPlugins()
+     * @var array<string, list<class-string>>
+     */
+    protected static $formats = [];
+
+    /**
      * Key Comment
      *
      * @var null|string
@@ -340,20 +348,9 @@ abstract class AsymmetricKey
     {
         if (!isset(self::$plugins[static::ALGORITHM][$format])) {
             self::$plugins[static::ALGORITHM][$format] = [];
-            foreach (new \DirectoryIterator(__DIR__ . '/../' . static::ALGORITHM . '/Formats/' . $format . '/') as $file) {
-                if ($file->getExtension() != 'php') {
-                    continue;
-                }
-                $name = $file->getBasename('.php');
-                if ($name[0] == '.') {
-                    continue;
-                }
-                $type = 'phpseclib3\Crypt\\' . static::ALGORITHM . '\\Formats\\' . $format . '\\' . $name;
+            foreach (static::$formats[$format] as $type) {
                 $reflect = new \ReflectionClass($type);
-                if ($reflect->isTrait()) {
-                    continue;
-                }
-                self::$plugins[static::ALGORITHM][$format][strtolower($name)] = $type;
+                self::$plugins[static::ALGORITHM][$format][strtolower($reflect->getShortName())] = $type;
                 if ($reflect->hasConstant('IS_INVISIBLE')) {
                     self::$invisiblePlugins[static::ALGORITHM][] = $type;
                 }
