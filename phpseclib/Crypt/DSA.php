@@ -52,6 +52,28 @@ abstract class DSA extends AsymmetricKey
     const ALGORITHM = 'DSA';
 
     /**
+     * Key and Signature Formats
+     *
+     * @see AsymmetricKey::loadPlugins()
+     * @var array<string, list<class-string>>
+     */
+    protected static $formats = [
+        'Keys' => [
+            DSA\Formats\Keys\OpenSSH::class,
+            DSA\Formats\Keys\PKCS1::class,
+            DSA\Formats\Keys\PKCS8::class,
+            DSA\Formats\Keys\PuTTY::class,
+            DSA\Formats\Keys\Raw::class,
+            DSA\Formats\Keys\XML::class
+        ],
+        'Signature' => [
+            DSA\Formats\Signature\ASN1::class,
+            DSA\Formats\Signature\Raw::class,
+            DSA\Formats\Signature\SSH2::class
+        ]
+    ];
+
+    /**
      * DSA Prime P
      *
      * @var BigInteger

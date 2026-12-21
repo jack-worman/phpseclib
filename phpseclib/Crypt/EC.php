@@ -36,6 +36,7 @@ use phpseclib3\Crypt\EC\Curves\Curve25519;
 use phpseclib3\Crypt\EC\Curves\Curve448;
 use phpseclib3\Crypt\EC\Curves\Ed25519;
 use phpseclib3\Crypt\EC\Curves\Ed448;
+use phpseclib3\Crypt\EC\Formats\Keys\PKCS1;
 use phpseclib3\Crypt\EC\Formats\Keys\PKCS8;
 use phpseclib3\Crypt\EC\Parameters;
 use phpseclib3\Crypt\EC\PrivateKey;
@@ -61,6 +62,32 @@ abstract class EC extends AsymmetricKey
      * @var string
      */
     const ALGORITHM = 'EC';
+
+    /**
+     * Key and Signature Formats
+     *
+     * @see AsymmetricKey::loadPlugins()
+     * @var array<string, list<class-string>>
+     */
+    protected static $formats = [
+        'Keys' => [
+            EC\Formats\Keys\JWK::class,
+            EC\Formats\Keys\libsodium::class,
+            EC\Formats\Keys\MontgomeryPrivate::class,
+            EC\Formats\Keys\MontgomeryPublic::class,
+            EC\Formats\Keys\OpenSSH::class,
+            PKCS1::class,
+            PKCS8::class,
+            EC\Formats\Keys\PuTTY::class,
+            EC\Formats\Keys\XML::class
+        ],
+        'Signature' => [
+            EC\Formats\Signature\ASN1::class,
+            EC\Formats\Signature\IEEE::class,
+            EC\Formats\Signature\Raw::class,
+            EC\Formats\Signature\SSH2::class
+        ]
+    ];
 
     /**
      * Public Key QA
