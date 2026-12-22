@@ -50,7 +50,8 @@ trait KeyDerivation
             }
         }
 
-        if ($a != $iv) {
+        // as of PHP 8.2 str_split('') returns an empty array, which leaves $a null
+        if (!hash_equals($iv, (string) $a)) {
             throw new UnexpectedValueException('Error with unwrapping');
         }
         return implode('', $r);
@@ -76,7 +77,7 @@ trait KeyDerivation
         $cekicv = $cipher->decrypt($temp1);
         $cek = substr($cekicv, 0, 24);
         $icv = substr($cekicv, -8);
-        if ($icv != substr(sha1($cek, true), 0, 8)) {
+        if (!hash_equals(substr(sha1($cek, true), 0, 8), $icv)) {
             throw new UnexpectedValueException('Checksum validation failed');
         }
         return $cek;
