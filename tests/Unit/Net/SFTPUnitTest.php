@@ -63,6 +63,19 @@ class SFTPUnitTest extends PhpseclibTestCase
         $this->assertTrue($sftp->is_link('link'));
     }
 
+    public function testExtendedAttributeNamedType(): void
+    {
+        $extended = Strings::packSSH2('Nssss', 2, 'type', (string) FileType::DIRECTORY, 'name@example.com', 'value');
+
+        $sftp = self::createSFTP(attributes: pack('NN', Attribute::PERMISSIONS | Attribute::EXTENDED, 0120777) . $extended);
+        $link = $sftp->lstat('link');
+        $this->assertSame(FileType::SYMLINK, $link['type']);
+        $this->assertSame('value', $link['name@example.com']);
+
+        $sftp = self::createSFTP(attributes: pack('N', Attribute::EXTENDED) . $extended);
+        $this->assertSame(FileType::UNKNOWN, $sftp->stat('file.txt')['type']);
+    }
+
     public function testTruncatedRequestIdPacketIsRejectedWithoutBuffering(): void
     {
         self::requireInternals(SFTP::class);
@@ -122,15 +135,14 @@ class SFTPUnitTest extends PhpseclibTestCase
      * /home/test/link -> subdir
      * /home/test/subdir/leaf.txt
      *
-     * STAT and LSTAT return attributes without the file type
-     *
      * @param ?string $interruptListingOf Directory whose listing fails because the connection is lost
+     * @param string $attributes What STAT and LSTAT return, by default attributes without the file type
      */
-    private static function createSFTP(?string $interruptListingOf = null): SFTP
+    private static function createSFTP(?string $interruptListingOf = null, string $attributes = "\0\0\0\0"): SFTP
     {
         self::requireInternals(SFTP::class);
 
-        return new class ($interruptListingOf) extends SFTP {
+        return new class ($interruptListingOf, $attributes) extends SFTP {
             /**
              * SFTP packets waiting to be read
              *
@@ -145,7 +157,7 @@ class SFTPUnitTest extends PhpseclibTestCase
              */
             private array $listed = [];
 
-            public function __construct(private readonly ?string $interruptListingOf)
+            public function __construct(private readonly ?string $interruptListingOf, private readonly string $attributes)
             {
                 parent::__construct('localhost');
 
@@ -166,7 +178,7 @@ class SFTPUnitTest extends PhpseclibTestCase
                 switch ($type) {
                     case PacketType::STAT:
                     case PacketType::LSTAT:
-                        $this->respond(PacketType::ATTRS, pack('N', 0));
+                        $this->respond(PacketType::ATTRS, $this->attributes);
                         break;
                     case PacketType::READLINK:
                         if ($dir !== '/home/test/link') {

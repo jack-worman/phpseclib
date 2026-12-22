@@ -22,6 +22,7 @@ use phpseclib4\Common\Functions\Arrays;
 use phpseclib4\File\X509;
 use phpseclib4\File\ASN1\Element;
 use phpseclib4\Exception\UnexpectedValueException;
+use phpseclib4\Exception\InvalidStateException;
 use phpseclib4\File\ASN1\Types\ExplicitNull;
 use phpseclib4\File\ASN1\Types\UniversalString;
 use phpseclib4\File\ASN1\Types\UTF8String;
@@ -1336,5 +1337,44 @@ RVJUSU5PTUlTX1VOSVRFX0hPUk9EQVRBR0VfODE2MTBfMDA1MDAwMDQyMA==');
             ['a' => 5],
             ['type' => ASN1::TYPE_SEQUENCE, 'children' => ['a' => ['type' => ASN1::TYPE_INTEGER]]] + $map
         )));
+    }
+
+    public function testMapWithQuotedTags(): void
+    {
+        $tagged = ['constant' => '0', 'implicit' => true, 'type' => ASN1::TYPE_INTEGER];
+        $choice = ['type' => ASN1::TYPE_CHOICE, 'children' => ['a' => $tagged, 'b' => ['type' => '4']]];
+
+        $encoded = ASN1::encodeDER(['a' => 5], $choice);
+        $this->assertSame('800105', bin2hex($encoded));
+        $this->assertSame('5', (string) ASN1::map(ASN1::decodeBER($encoded), $choice)['a']);
+        $this->assertSame('x', (string) ASN1::map(ASN1::decodeBER("\x04\x01x"), $choice)['b']);
+
+        $children = [
+            'a' => ['optional' => true] + $tagged,
+            'b' => ['type' => ASN1::TYPE_CHOICE, 'children' => ['c' => ['type' => ASN1::TYPE_INTEGER]], 'constant' => '1', 'explicit' => true, 'optional' => true],
+            'd' => ['class' => '1', 'cast' => '2', 'implicit' => true, 'type' => ASN1::TYPE_INTEGER, 'optional' => true],
+            'e' => ['type' => '2'],
+        ];
+        $content = hex2bin('800105a103020106420107020108');
+        foreach ([ASN1::TYPE_SEQUENCE => "\x30", ASN1::TYPE_SET => "\x31"] as $type => $tag) {
+            $decoded = ASN1::mapConstructed(ASN1::decodeBER($tag . chr(strlen($content)) . $content), ['type' => (string) $type, 'children' => $children]);
+            $this->assertSame(['a', 'b', 'd', 'e'], $decoded->keys());
+            $this->assertSame('5', (string) $decoded['a']);
+            $this->assertSame('6', (string) $decoded['b']['c']);
+            $this->assertSame('7', (string) $decoded['d']);
+            $this->assertSame('8', (string) $decoded['e']);
+        }
+    }
+
+    public function testIssetBeforeMapping(): void
+    {
+        foreach (["\x30\x03\x02\x01\x05", "\xA0\x03\x02\x01\x05"] as $encoded) {
+            try {
+                isset(ASN1::decodeBER($encoded)['content']['a']);
+                $this->fail('Expected isset() to need a mapping');
+            } catch (InvalidStateException $e) {
+                $this->assertStringStartsWith('map() has not been ran', $e->getMessage());
+            }
+        }
     }
 }

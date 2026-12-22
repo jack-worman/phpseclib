@@ -2542,7 +2542,10 @@ class SFTP extends SSH2
                     [$count] = Strings::unpackSSH2('N', $response);
                     for ($i = 0; $i < $count; $i++) {
                         [$key, $value] = Strings::unpackSSH2('ss', $response);
-                        $attr[$key] = $value;
+                        // the server picks these names, so they can't set the file type or replace what was parsed above
+                        if ($key !== 'type') {
+                            $attr += [$key => $value];
+                        }
                     }
             }
         }

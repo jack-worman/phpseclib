@@ -171,7 +171,7 @@ abstract class Barrett extends Base
 
         $r1 = substr($x, -$n_length - 1);
         $r2 = substr(bcmul($temp, $n, 0), -$n_length - 1);
-        $result = bcsub($r1, $r2);
+        $result = bcsub($r1, $r2, 0);
 
         //if (bccomp($result, '0') < 0) {
         if ($result[0] === '-') {

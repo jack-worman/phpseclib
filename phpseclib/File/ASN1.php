@@ -580,9 +580,9 @@ abstract class ASN1
     {
         foreach ($mapping['children'] as $key => $option) {
             switch (true) {
-                case isset($option['constant']) && isset($decoded['constant']) && $option['constant'] === $decoded['constant']:
+                case isset($option['constant']) && isset($decoded['constant']) && $option['constant'] == $decoded['constant']:
                 // a tagged element's 'type' is its class, which must not match a universal type
-                case !isset($option['constant']) && !isset($decoded['constant']) && $option['type'] === $decoded['type']:
+                case !isset($option['constant']) && !isset($decoded['constant']) && $option['type'] == $decoded['type']:
                     return new Choice($key, self::map($decoded, $option, $rules[$key] ?? []));
             }
         }
@@ -638,14 +638,14 @@ abstract class ASN1
             return $decoded['content'];
         }
 
-        if ($mapping['type'] === self::TYPE_ANY) {
+        if ($mapping['type'] == self::TYPE_ANY) {
             if (isset($decoded['constant'])) {
                 throw new EncodedDataUnavailableException('To construct an Element object the original raw encoding needs to be available and it is not');
             }
             return $decoded['content'];
         }
 
-        if ($mapping['type'] === self::TYPE_CHOICE) {
+        if ($mapping['type'] == self::TYPE_CHOICE) {
             return self::mapChoice($decoded, $mapping, $rules);
         }
 
@@ -655,7 +655,7 @@ abstract class ASN1
             return isset($mapping['mapping']) ? self::applyMap($temp['content'], $mapping['mapping']) : $temp['content'];
         }
 
-        if (!isset($decoded['constant']) && $decoded['type'] === $mapping['type']) {
+        if (!isset($decoded['constant']) && $decoded['type'] == $mapping['type']) {
             return isset($mapping['mapping']) ? self::applyMap($decoded['content'], $mapping['mapping']) : $decoded['content'];
         }
 
@@ -864,7 +864,7 @@ abstract class ASN1
             if ($source instanceof Choice && strlen($encoded)) {
                 $child = $mapping['children'][$source->index] ?? null;
                 if (isset($child['constant'])) {
-                    if (isset($child['explicit']) || $child['type'] === self::TYPE_CHOICE) {
+                    if (isset($child['explicit']) || $child['type'] == self::TYPE_CHOICE) {
                         $encoded = chr((self::CLASS_CONTEXT_SPECIFIC << 6) | 0x20 | $child['constant']) . self::encodeLength(strlen($encoded)) . $encoded;
                     } else {
                         $encoded[0] = chr((self::CLASS_CONTEXT_SPECIFIC << 6) | (ord($encoded[0]) & 0x20) | $child['constant']);
@@ -877,7 +877,7 @@ abstract class ASN1
             return $encoded;
         }
 
-        if ($source instanceof Choice && $mapping['type'] !== self::TYPE_CHOICE) {
+        if ($source instanceof Choice && $mapping['type'] != self::TYPE_CHOICE) {
             $location = implode('/', array_merge(self::$location, isset($idx) ? [$idx] : []));
             throw new UnexpectedValueException('Choice objects can only be encoded with CHOICE mappings' . (strlen($location) ? " ($location)" : ''));
         }
@@ -922,7 +922,7 @@ abstract class ASN1
                         NOTE - The padding octets are for comparison purposes only and do not appear in the encodings."
 
                        -- sec 11.6 of http://www.itu.int/ITU-T/studygroups/com17/languages/X.690-0207.pdf  */
-                    if ($mapping['type'] === self::TYPE_SET) {
+                    if ($mapping['type'] == self::TYPE_SET) {
                         sort($value);
                     }
                     $value = implode('', $value);
@@ -959,7 +959,7 @@ abstract class ASN1
                             AUTOMATIC TAGS, but the type defined by "Type" is an untagged choice type, an untagged open type, or
                             an untagged "DummyReference" (see ITU-T Rec. X.683 | ISO/IEC 8824-4, 8.3)."
                          */
-                        if (isset($child['explicit']) || $child['type'] === self::TYPE_CHOICE) {
+                        if (isset($child['explicit']) || $child['type'] == self::TYPE_CHOICE) {
                             if ($child['constant'] <= 30) {
                                 $subtag = chr((self::CLASS_CONTEXT_SPECIFIC << 6) | 0x20 | $child['constant']);
                             } else {
@@ -1000,7 +1000,7 @@ abstract class ASN1
 
                     // if isset($child['constant']) is true then isset($child['optional']) should be true as well
                     if (isset($child['constant'])) {
-                        if (isset($child['explicit']) || $child['type'] === self::TYPE_CHOICE) {
+                        if (isset($child['explicit']) || $child['type'] == self::TYPE_CHOICE) {
                             $subtag = chr((self::CLASS_CONTEXT_SPECIFIC << 6) | 0x20 | $child['constant']);
                             $temp = $subtag . self::encodeLength(strlen($temp)) . $temp;
                         } else {
@@ -1175,7 +1175,7 @@ abstract class ASN1
             case self::TYPE_VIDEOTEX_STRING:
             case self::TYPE_GRAPHIC_STRING:
             case self::TYPE_GENERAL_STRING:
-                if ($source instanceof BaseType && $source->hasTypeID() && $source->getTypeID() !== $tag) { // @phpstan-ignore method.notFound (Choice, the only BaseType without getTypeID(), is rejected above)
+                if ($source instanceof BaseType && $source->hasTypeID() && $source->getTypeID() != $tag) { // @phpstan-ignore method.notFound (Choice, the only BaseType without getTypeID(), is rejected above)
                     throw new UnexpectedValueException('Object type does not match the expected type for ' . implode('/', self::$location));
                 }
                 $value = (string) $source;
@@ -1198,7 +1198,7 @@ abstract class ASN1
         }
 
         if (isset($mapping['cast'])) {
-            if (isset($mapping['explicit']) || $mapping['type'] === self::TYPE_CHOICE) {
+            if (isset($mapping['explicit']) || $mapping['type'] == self::TYPE_CHOICE) {
                 $value = chr($tag) . self::encodeLength(strlen($value)) . $value;
                 $tag = ($mapping['class'] << 6) | 0x20 | $mapping['cast'];
             } else {

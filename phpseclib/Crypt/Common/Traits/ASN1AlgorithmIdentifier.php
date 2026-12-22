@@ -306,7 +306,8 @@ trait ASN1AlgorithmIdentifier
         $salt = random_bytes(8);
 
         $iterationCount = $options['iterationCount'] ?? self::$defaultIterationCount;
-        $encryptionAlgorithm = $options['encryptionAlgorithm'] ?? self::$defaultEncryptionAlgorithm;
+        // PKCS8::extractEncryptionAlgorithm() returns the algorithm as an OID object
+        $encryptionAlgorithm = (string) ($options['encryptionAlgorithm'] ?? self::$defaultEncryptionAlgorithm);
         $encryptionScheme = $options['encryptionScheme'] ?? self::$defaultEncryptionScheme;
         $prf = $options['PRF'] ?? self::$defaultPRF;
 
