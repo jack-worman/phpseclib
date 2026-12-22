@@ -36,6 +36,26 @@ class BCMathTest extends TestCase
         bcscale(0);
     }
 
+    public function testSmallModulusWithBCScale(): void
+    {
+        $scale = bcscale(4);
+        try {
+            foreach ([7, 1019, 7919] as $prime) {
+                $this->assertTrue((new BCMath($prime))->isPrime(), "$prime is prime");
+            }
+            $this->assertSame('1', (new BCMath(2))->modPow(new BCMath(3), new BCMath(7))->toString());
+        } finally {
+            bcscale($scale);
+        }
+    }
+
+    public function testNegativeZeroInHex(): void
+    {
+        $this->assertTrue((new BCMath('-0', 16))->equals(new BCMath(0)));
+        $this->assertFalse((new BCMath('-0', 16))->isNegative());
+        $this->assertSame('-1', (new BCMath('-1', 16))->toString());
+    }
+
     public static function getStaticClass(): string
     {
         return BCMath::class;

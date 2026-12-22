@@ -105,7 +105,7 @@ class BCMath extends Engine
             case 16:
                 $x = (strlen($this->value) & 1) ? '0' . $this->value : $this->value;
                 $temp = new static(Strings::hex2bin($x), 256);
-                $this->value = $this->is_negative ? '-' . $temp->value : $temp->value;
+                $this->value = $this->is_negative && $temp->value !== '0' ? '-' . $temp->value : $temp->value;
                 $this->is_negative = false;
                 break;
             case 10:

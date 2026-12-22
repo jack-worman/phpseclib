@@ -17,6 +17,7 @@ use phpseclib4\Crypt\RSA\Formats\Keys\PKCS8;
 use phpseclib4\Crypt\RSA\PrivateKey;
 use phpseclib4\Crypt\RSA\PublicKey;
 use phpseclib4\File\ASN1;
+use phpseclib4\File\ASN1\Types\OID;
 use phpseclib4\Math\BigInteger;
 use phpseclib4\Exception\NoKeyLoadedException;
 use phpseclib4\Tests\PhpseclibTestCase;
@@ -82,6 +83,20 @@ class CreateKeyTest extends PhpseclibTestCase
             ->toString('PKCS8', ['encryptionAlgorithm' => 'pbeWithSHAAnd3-KeyTripleDES-CBC']);
         $actual = PKCS8::extractEncryptionAlgorithm($key)['algorithm'];
         $this->assertEquals('pbeWithSHAAnd3-KeyTripleDES-CBC', $actual);
+    }
+
+    public function testReuseExtractedEncryptionAlgorithm(): void
+    {
+        $key = RSA::createKey(768)->withPassword('demo');
+        foreach (['id-PBES2', 'pbeWithSHAAnd3-KeyTripleDES-CBC'] as $name) {
+            $encrypted = $key->toString('PKCS8', ['encryptionAlgorithm' => $name]);
+            $algorithm = PKCS8::extractEncryptionAlgorithm($encrypted)['algorithm'];
+            $this->assertInstanceOf(OID::class, $algorithm);
+
+            $encrypted = $key->toString('PKCS8', ['encryptionAlgorithm' => $algorithm]);
+            $this->assertSame($name, (string) PKCS8::extractEncryptionAlgorithm($encrypted)['algorithm']);
+            $this->assertInstanceOf(PrivateKey::class, RSA::load($encrypted, 'demo'));
+        }
     }
 
     public function testBinaryOutput(): void

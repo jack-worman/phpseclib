@@ -109,6 +109,10 @@ class Constructed implements \ArrayAccess, \Countable, \Iterator, BaseType, \Str
     public function offsetExists(mixed $offset): bool
     {
         // `__isset()` is for stuff like $r->offset whereas `offsetExists()` is for stuff like $r['offset']
+        if (!$this->mapping) {
+            throw new InvalidStateException('map() has not been ran; if you want to get the array keys do ->toArray()');
+        }
+
         self::decodeCurrent();
 
         return isset($this->decoded[$offset]);
@@ -226,7 +230,7 @@ class Constructed implements \ArrayAccess, \Countable, \Iterator, BaseType, \Str
         $offset = 0;
         $decoded = [];
 
-        if ($this->tag !== $mapping['type']) {
+        if ($this->tag != $mapping['type']) {
             $key = $this->reconstituteKey();
             throw new UnexpectedValueException('Found ' . ASN1::convertTypeConstantToString($this->tag) . ' - expecting ' . ASN1::convertTypeConstantToString($mapping['type']) . $key);
         }
@@ -561,7 +565,7 @@ class Constructed implements \ArrayAccess, \Countable, \Iterator, BaseType, \Str
 
     private static function fillInDefault(array $child): BaseType
     {
-        if ($child['type'] === ASN1::TYPE_INTEGER && isset($child['mapping'])) {
+        if ($child['type'] == ASN1::TYPE_INTEGER && isset($child['mapping'])) {
             $temp = new Integer(array_search($child['default'], $child['mapping']));
             $temp->mappedValue = $child['default'];
             return $temp;
@@ -661,7 +665,7 @@ class Constructed implements \ArrayAccess, \Countable, \Iterator, BaseType, \Str
         $rules = isset($this->rules[$key]) && is_array($this->rules[$key]) ? $this->rules[$key] : [];
 
         $maymatch = true;
-        if ($child['type'] !== ASN1::TYPE_CHOICE) {
+        if ($child['type'] != ASN1::TYPE_CHOICE) {
             $childClass = ASN1::CLASS_UNIVERSAL;
             $constant = null;
             if (isset($child['class'])) {
@@ -673,7 +677,7 @@ class Constructed implements \ArrayAccess, \Countable, \Iterator, BaseType, \Str
             }
             if (isset($constant) && isset($temp['constant'])) {
                 // Can only match if constants and class match.
-                $maymatch = $constant === $temp['constant'] && $childClass === $tempClass;
+                $maymatch = $constant == $temp['constant'] && $childClass == $tempClass;
             } elseif (!isset($constant) && !isset($temp['constant'])) {
                 // Can only match if no constant expected and type matches or is generic.
                 $maymatch = !isset($child['constant']) && array_search($child['type'], [$temp['type'], ASN1::TYPE_ANY, ASN1::TYPE_CHOICE]) !== false;
@@ -685,7 +689,7 @@ class Constructed implements \ArrayAccess, \Countable, \Iterator, BaseType, \Str
             // can't be used to tell it apart from a sibling with the same CHOICE definition
             // (eg. issuerLogo [1] / subjectLogo [2] in RFC 9399's LogotypeExtn).
             $maymatch = isset($temp['constant']) &&
-                $child['constant'] === $temp['constant'] &&
+                $child['constant'] == $temp['constant'] &&
                 $tempClass === ASN1::CLASS_CONTEXT_SPECIFIC;
         }
 
