@@ -61,7 +61,7 @@ final class PublicKey extends RSA implements Common\PublicKey
     {
         // Length checking
 
-        if (strlen($s) != $this->k) {
+        if (strlen($s) !== $this->k) {
             return false;
         }
 
@@ -124,14 +124,14 @@ final class PublicKey extends RSA implements Common\PublicKey
             return false;
         }
 
-        if ($em[-1] != chr(0xBC)) {
+        if ($em[-1] !== chr(0xBC)) {
             return false;
         }
 
         $maskedDB = substr($em, 0, -$this->hLen - 1);
         $h = substr($em, -$this->hLen - 1, $this->hLen);
         $temp = chr(256 - (1 << ($emBits & 7)));
-        if ((~$maskedDB[0] & $temp) != $temp) {
+        if ((~$maskedDB[0] & $temp) !== $temp) {
             return false;
         }
         $dbMask = $this->mgf1($h, $emLen - $this->hLen - 1);
@@ -140,10 +140,10 @@ final class PublicKey extends RSA implements Common\PublicKey
 
         // PS is a run of zero bytes terminated by a single 0x01
         $psLen = strspn($db, "\0");
-        if ($psLen == strlen($db) || $db[$psLen] != chr(0x01)) {
+        if ($psLen === strlen($db) || $db[$psLen] !== chr(0x01)) {
             return false;
         }
-        if (!static::$autoSaltLength && $psLen != $emLen - $this->hLen - $sLen - 2) {
+        if (!static::$autoSaltLength && $psLen !== $emLen - $this->hLen - $sLen - 2) {
             return false;
         }
 
@@ -162,7 +162,7 @@ final class PublicKey extends RSA implements Common\PublicKey
     {
         // Length checking
 
-        if (strlen($s) != $this->k) {
+        if (strlen($s) !== $this->k) {
             return false;
         }
 
@@ -224,7 +224,7 @@ final class PublicKey extends RSA implements Common\PublicKey
 
         $psLen = $this->k - $mLen - 3;
         $ps = '';
-        while (strlen($ps) != $psLen) {
+        while (strlen($ps) !== $psLen) {
             $temp = random_bytes($psLen - strlen($ps));
             $temp = str_replace("\x00", '', $temp);
             $ps .= $temp;

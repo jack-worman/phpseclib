@@ -72,11 +72,11 @@ abstract class OpenSSH
             $key = preg_replace('#(?:^-.*?-[\r\n]*$)|\s#ms', '', $key);
             $key = Strings::base64_decode($key);
             $magic = Strings::shift($key, 15);
-            if ($magic != "openssh-key-v1\0") {
+            if ($magic !== "openssh-key-v1\0") {
                 throw new UnexpectedValueException('Expected openssh-key-v1');
             }
             [$ciphername, $kdfname, $kdfoptions, $numKeys] = Strings::unpackSSH2('sssN', $key);
-            if ($numKeys != 1) {
+            if ($numKeys !== 1) {
                 // if we wanted to support multiple keys we could update PublicKeyLoader to preview what the # of keys
                 // would be; it'd then call Common\Keys\OpenSSH.php::load() and get the paddedKey. it'd then pass
                 // that to the appropriate key loading parser $numKey times or something
@@ -87,7 +87,7 @@ abstract class OpenSSH
                 case 'none':
                     break;
                 case 'aes256-ctr':
-                    if ($kdfname != 'bcrypt') {
+                    if ($kdfname !== 'bcrypt') {
                         throw new UnsupportedAlgorithmException('Only the bcrypt kdf is supported (' . $kdfname . ' encountered)');
                     }
                     if (!isset($password)) {
@@ -110,7 +110,7 @@ abstract class OpenSSH
             }
             [$checkint1, $checkint2] = Strings::unpackSSH2('NN', $paddedKey);
             // any leftover bytes in $paddedKey are for padding? but they should be sequential bytes. eg. 1, 2, 3, etc.
-            if ($checkint1 != $checkint2) {
+            if ($checkint1 !== $checkint2) {
                 if (isset($crypto)) {
                     throw new BadDecryptionException('Unable to decrypt key - please verify the password you are using');
                 }
@@ -137,7 +137,7 @@ abstract class OpenSSH
 
         [$type] = Strings::unpackSSH2('s', $key);
         self::checkType($type);
-        if (isset($asciiType) && $asciiType != $type) {
+        if (isset($asciiType) && $asciiType !== $type) {
             throw new UnexpectedValueException('Two different types of keys are claimed: ' . $asciiType . ' and ' . $type);
         }
         if (strlen($key) <= 4) {

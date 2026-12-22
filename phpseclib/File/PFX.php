@@ -276,7 +276,7 @@ class PFX implements \ArrayAccess, \Countable, \Iterator, \Stringable
                     }
                     unset($subvalue);
                 }
-                if ($numCertBags == count($value['content'])) {
+                if ($numCertBags === count($value['content'])) {
                     $value['contentType'] = 'id-encryptedData';
                     continue;
                 }
@@ -664,13 +664,13 @@ class PFX implements \ArrayAccess, \Countable, \Iterator, \Stringable
                     foreach ($subvalue['bagAttributes'] as $attr) {
                         if ($attr['type'] == $type) {
                             foreach ($attr['value'] as $subattr) {
-                                if (is_string($search) || $search::class == $subattr::class) {
+                                if (is_string($search) || $search::class === $subattr::class) {
                                     if ($subattr instanceof BaseString) {
                                         if ($subattr->isConvertable()) {
                                             $subattr = $subattr->toUTF8String();
                                         }
                                     }
-                                    if ("$subattr" == "$search") {
+                                    if ("$subattr" === "$search") {
                                         $matchFound = true;
                                     }
                                 }
@@ -762,7 +762,7 @@ class PFX implements \ArrayAccess, \Countable, \Iterator, \Stringable
         if (count($objects) > 2 || !count($objects)) {
             throw new InvalidArgumentException("$message - x1");
         }
-        if (count($objects) == 1) {
+        if (count($objects) === 1) {
             $private = $objects[0];
             if (!$private instanceof PrivateKey) {
                 throw new InvalidArgumentException("$message - x2");
@@ -782,7 +782,7 @@ class PFX implements \ArrayAccess, \Countable, \Iterator, \Stringable
             }
             $publicKey = (string) $public->getPublicKey();
             $privateKey = $private->getPublicKey()->toString('PKCS8');
-            if ($publicKey != $privateKey) {
+            if ($publicKey !== $privateKey) {
                 throw new InvalidArgumentException("$message - x4");
             }
         }

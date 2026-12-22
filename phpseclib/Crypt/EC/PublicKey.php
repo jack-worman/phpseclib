@@ -45,7 +45,7 @@ final class PublicKey extends EC implements Common\PublicKey
         $shortFormat = $this->shortFormat;
         $format = $this->sigFormat;
 
-        if ($shortFormat == 'Raw') {
+        if ($shortFormat === 'Raw') {
             if (is_string($signature)) {
                 throw new UnexpectedValueException('Raw signatures must be arrays');
             }
@@ -69,13 +69,13 @@ final class PublicKey extends EC implements Common\PublicKey
                 }
             }
             if (function_exists('sodium_crypto_sign_verify_detached') && !isset($this->context)) {
-                if ($shortFormat == 'SSH2') {
+                if ($shortFormat === 'SSH2') {
                     [$type, $signature] = Strings::unpackSSH2('ss', $signature);
-                    if ($type != 'ssh-ed25519') {
+                    if ($type !== 'ssh-ed25519') {
                         return false;
                     }
                 }
-                if (strlen($signature) != 64) {
+                if (strlen($signature) !== 64) {
                     return false;
                 }
 
@@ -86,16 +86,16 @@ final class PublicKey extends EC implements Common\PublicKey
         // at this point self::$forcedEngine CAN'T be libsodium so we won't check for it henceforth
 
         if ($this->curve instanceof TwistedEdwardsCurve) {
-            if ($shortFormat == 'SSH2') {
+            if ($shortFormat === 'SSH2') {
                 [$type, $signature] = Strings::unpackSSH2('ss', $signature);
-                if ($this->curve instanceof Ed25519 && $type != 'ssh-ed25519') {
+                if ($this->curve instanceof Ed25519 && $type !== 'ssh-ed25519') {
                     return false;
                 }
-                if ($this->curve instanceof Ed448 && $type != 'ssh-ed448') {
+                if ($this->curve instanceof Ed448 && $type !== 'ssh-ed448') {
                     return false;
                 }
             }
-            if (strlen($signature) != 2 * $this->curve::SIZE) {
+            if (strlen($signature) !== 2 * $this->curve::SIZE) {
                 return false;
             }
 
@@ -125,7 +125,7 @@ final class PublicKey extends EC implements Common\PublicKey
             $order = $this->curve->getOrder();
 
             $curve = $this->curve;
-            if (strlen($signature) != 2 * $curve::SIZE) {
+            if (strlen($signature) !== 2 * $curve::SIZE) {
                 return false;
             }
 
@@ -186,7 +186,7 @@ final class PublicKey extends EC implements Common\PublicKey
 
         if (self::$forcedEngine !== 'PHP') {
             if (in_array($this->hash->getHash(), openssl_get_md_methods())) {
-                $sig = $format != 'ASN1' ? ASN1Signature::save($r, $s) : $signature;
+                $sig = $format !== 'ASN1' ? ASN1Signature::save($r, $s) : $signature;
 
                 $result = openssl_verify($message, $sig, $this->toString('PKCS8', ['namedCurve' => false]), $this->hash->getHash());
 

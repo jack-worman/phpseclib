@@ -141,7 +141,7 @@ class Stream
         }
         if (isset($fragment)) {
             $path .= '#' . $fragment;
-        } elseif ($orig[-1] == '#') {
+        } elseif ($orig[-1] === '#') {
             $path .= '#';
         }
 
@@ -247,7 +247,7 @@ class Stream
         $this->eof = false;
 
         if (!isset($this->size)) {
-            if ($this->mode[0] == 'r') {
+            if ($this->mode[0] === 'r') {
                 return false;
             } else {
                 try {
@@ -277,7 +277,7 @@ class Stream
             }
         }
 
-        $this->pos = $this->mode[0] != 'a' ? 0 : $this->size;
+        $this->pos = $this->mode[0] !== 'a' ? 0 : $this->size;
 
         return true;
     }
@@ -489,7 +489,7 @@ class Stream
         $path1 = parse_url($path_from);
         $path2 = parse_url($path_to);
         unset($path1['path'], $path2['path']);
-        if ($path1 != $path2) {
+        if ($path1 !== $path2) {
             return false;
         }
 
@@ -759,7 +759,7 @@ class Stream
             $last = count($arguments) - 1;
             foreach ($arguments as $i => $argument) {
                 var_export($argument);
-                if ($i != $last) {
+                if ($i !== $last) {
                     echo ',';
                 }
             }

@@ -177,10 +177,10 @@ class ANSI
                 // http://en.wikipedia.org/wiki/ANSI_escape_code#Sequence_elements
                 // single character CSI's not currently supported
                 switch (true) {
-                    case $this->ansi == "\x1B=":
+                    case $this->ansi === "\x1B=":
                         $this->ansi = '';
                         continue 2;
-                    case strlen($this->ansi) == 2 && $chr >= 64 && $chr <= 95 && $chr != ord('['):
+                    case strlen($this->ansi) === 2 && $chr >= 64 && $chr <= 95 && $chr !== ord('['):
                     case strlen($this->ansi) > 2 && $chr >= 64 && $chr <= 126:
                         break;
                     default:
@@ -202,7 +202,7 @@ class ANSI
                         $this->history_attrs = array_merge($this->history_attrs, array_slice(array_splice($this->attrs, $this->y + 1), 0, $this->old_y));
                         $this->attrs = array_merge($this->attrs, array_fill($this->y, $this->max_y, $this->attr_row));
 
-                        if (count($this->history) == $this->max_history) {
+                        if (count($this->history) === $this->max_history) {
                             array_shift($this->history);
                             array_shift($this->history_attrs);
                         }
@@ -403,37 +403,37 @@ class ANSI
 
         if ($last_attr != $cur_attr) {
             $close = $open = '';
-            if ($last_attr->foreground != $cur_attr->foreground) {
-                if ($cur_attr->foreground != 'white') {
+            if ($last_attr->foreground !== $cur_attr->foreground) {
+                if ($cur_attr->foreground !== 'white') {
                     $open .= '<span style="color: ' . $cur_attr->foreground . '">';
                 }
-                if ($last_attr->foreground != 'white') {
+                if ($last_attr->foreground !== 'white') {
                     $close = '</span>' . $close;
                 }
             }
-            if ($last_attr->background != $cur_attr->background) {
-                if ($cur_attr->background != 'black') {
+            if ($last_attr->background !== $cur_attr->background) {
+                if ($cur_attr->background !== 'black') {
                     $open .= '<span style="background: ' . $cur_attr->background . '">';
                 }
-                if ($last_attr->background != 'black') {
+                if ($last_attr->background !== 'black') {
                     $close = '</span>' . $close;
                 }
             }
-            if ($last_attr->bold != $cur_attr->bold) {
+            if ($last_attr->bold !== $cur_attr->bold) {
                 if ($cur_attr->bold) {
                     $open .= '<b>';
                 } else {
                     $close = '</b>' . $close;
                 }
             }
-            if ($last_attr->underline != $cur_attr->underline) {
+            if ($last_attr->underline !== $cur_attr->underline) {
                 if ($cur_attr->underline) {
                     $open .= '<u>';
                 } else {
                     $close = '</u>' . $close;
                 }
             }
-            if ($last_attr->blink != $cur_attr->blink) {
+            if ($last_attr->blink !== $cur_attr->blink) {
                 if ($cur_attr->blink) {
                     $open .= '<blink>';
                 } else {

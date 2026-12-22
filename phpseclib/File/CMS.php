@@ -35,9 +35,9 @@ abstract class CMS
     {
         ASN1::loadOIDs('CMS');
 
-        if ($mode != ASN1::FORMAT_DER) {
+        if ($mode !== ASN1::FORMAT_DER) {
             $newcms = ASN1::extractBER($cms);
-            if ($mode == ASN1::FORMAT_PEM && $cms == $newcms) {
+            if ($mode === ASN1::FORMAT_PEM && $cms === $newcms) {
                 throw new UnexpectedValueException('Unable to decode PEM');
             }
             $cms = $newcms;
@@ -104,7 +104,7 @@ abstract class CMS
         ASN1::disableCacheInvalidation();
         try {
             for ($i = 0; $i < count($certs); $i++) {
-                if ($certs[$i]->index != 'certificate') {
+                if ($certs[$i]->index !== 'certificate') {
                     continue;
                 }
                 $certs[$i]['certificate'] = X509::load((string) $certs[$i]->getEncoded(), ASN1::FORMAT_DER);

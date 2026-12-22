@@ -86,7 +86,7 @@ abstract class EvalBarrett extends Base
 
         [$u, $m1] = $lhs->divide($m);
 
-        if ($class::BASE != 26) {
+        if ($class::BASE !== 26) {
             $u = $u->value;
         } else {
             $lhs_value = self::array_repeat(0, 2 * $m_length);
@@ -129,7 +129,7 @@ abstract class EvalBarrett extends Base
         $code .= self::generateInlineMultiply('temp', $u, 'temp2', $class);
         $code .= self::generateInlineTrim('temp2');
 
-        $code .= $class::BASE == 26 ?
+        $code .= $class::BASE === 26 ?
             '$temp = array_slice($temp2, ' . (count($m) + 1) . ');' :
             '$temp = array_slice($temp2, ' . ((count($m) >> 1) + 1) . ');';
         $code .= self::generateInlineMultiply('temp', $m, 'temp2', $class);
@@ -355,7 +355,7 @@ abstract class EvalBarrett extends Base
         for ($i = 0, $j = 1; $j < count($known); $i += 2, $j += 2) {
             $code .= '$sum = $' . $unknown . '[' . $j . '] * ' . $class::BASE_FULL . ' + $' . $unknown . '[' . $i . '] - ';
             $code .= self::float2string($known[$j] * $class::BASE_FULL + $known[$i]);
-            if ($i != 0) {
+            if ($i !== 0) {
                 $code .= ' - $carry';
             }
 
@@ -382,7 +382,7 @@ abstract class EvalBarrett extends Base
 
         $code .= '$i = ' . $i . ';';
 
-        if ($j == count($known)) {
+        if ($j === count($known)) {
             $code .= '
                 $sum = $' . $unknown . '[' . $i . '] - ' . $known[$i] . ' - $carry;
                 $carry = $sum < 0;

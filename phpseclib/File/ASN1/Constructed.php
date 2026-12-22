@@ -226,7 +226,7 @@ class Constructed implements \ArrayAccess, \Countable, \Iterator, BaseType, \Str
         $offset = 0;
         $decoded = [];
 
-        if ($this->tag != $mapping['type']) {
+        if ($this->tag !== $mapping['type']) {
             $key = $this->reconstituteKey();
             throw new UnexpectedValueException('Found ' . ASN1::convertTypeConstantToString($this->tag) . ' - expecting ' . ASN1::convertTypeConstantToString($mapping['type']) . $key);
         }
@@ -256,7 +256,7 @@ class Constructed implements \ArrayAccess, \Countable, \Iterator, BaseType, \Str
          *
          * then it should parse that using the existing logic
          */
-        if ($this->tag == ASN1::TYPE_OCTET_STRING && $this->contentEnd > $this->contentStart && $this->buffer[$this->contentStart] === chr(ASN1::TYPE_OCTET_STRING)) {
+        if ($this->tag === ASN1::TYPE_OCTET_STRING && $this->contentEnd > $this->contentStart && $this->buffer[$this->contentStart] === chr(ASN1::TYPE_OCTET_STRING)) {
             $sample = ASN1::decodeBER($this->buffer, $this->start + $offset, $this->contentStart + $offset, $this->contentEnd);
             $len = $sample['length'];
             // the header bytes go into the pattern, so they have to be quoted, and PCRE caps {n} at 65535
@@ -297,7 +297,7 @@ class Constructed implements \ArrayAccess, \Countable, \Iterator, BaseType, \Str
                 }
                 break;
             } catch (\Exception $e) {
-                $canHoldBlob = $this->tag == ASN1::TYPE_SEQUENCE || $this->tag == ASN1::TYPE_SET;
+                $canHoldBlob = $this->tag === ASN1::TYPE_SEQUENCE || $this->tag === ASN1::TYPE_SET;
                 if (!$canHoldBlob || !ASN1::isBlobsOnBadDecodesEnabled() || $e instanceof ExcessivelyDeepDataException) {
                     throw $e;
                 }
@@ -354,14 +354,14 @@ class Constructed implements \ArrayAccess, \Countable, \Iterator, BaseType, \Str
                         $segments[] = (string) $temp['data'];
                         continue;
                     }
-                    if ($content['type'] != $this->tag) {
+                    if ($content['type'] !== $this->tag) {
                         $error = 'All subtags of a constructed string should be the same type as the constructed string itself';
                         $error = "$error (found " . ASN1::convertTypeConstantToString($content['type']) . '; expected ' . ASN1::convertTypeConstantToString($this->tag) . ')';
                         throw new UnexpectedValueException($error);
                     }
                     $segments[] = (string) $content['content'];
                 }
-                if ($this->tag == ASN1::TYPE_BIT_STRING) {
+                if ($this->tag === ASN1::TYPE_BIT_STRING) {
                     // X.690 8.6.4: every segment starts with its own unused-bits octet,
                     // and only the last segment may have unused bits
                     $unused = "\0";
@@ -382,7 +382,7 @@ class Constructed implements \ArrayAccess, \Countable, \Iterator, BaseType, \Str
                 }
                 if ($excessivelyDeepData) {
                     $value = new ExcessivelyDeepData($this->rawheader . $result);
-                } elseif ($this->tag == ASN1::TYPE_BIT_STRING) {
+                } elseif ($this->tag === ASN1::TYPE_BIT_STRING) {
                     $value = new BitString($result);
                 } else {
                     $value = new OctetString($result);
@@ -561,7 +561,7 @@ class Constructed implements \ArrayAccess, \Countable, \Iterator, BaseType, \Str
 
     private static function fillInDefault(array $child): BaseType
     {
-        if ($child['type'] == ASN1::TYPE_INTEGER && isset($child['mapping'])) {
+        if ($child['type'] === ASN1::TYPE_INTEGER && isset($child['mapping'])) {
             $temp = new Integer(array_search($child['default'], $child['mapping']));
             $temp->mappedValue = $child['default'];
             return $temp;
@@ -661,7 +661,7 @@ class Constructed implements \ArrayAccess, \Countable, \Iterator, BaseType, \Str
         $rules = isset($this->rules[$key]) && is_array($this->rules[$key]) ? $this->rules[$key] : [];
 
         $maymatch = true;
-        if ($child['type'] != ASN1::TYPE_CHOICE) {
+        if ($child['type'] !== ASN1::TYPE_CHOICE) {
             $childClass = ASN1::CLASS_UNIVERSAL;
             $constant = null;
             if (isset($child['class'])) {
@@ -673,7 +673,7 @@ class Constructed implements \ArrayAccess, \Countable, \Iterator, BaseType, \Str
             }
             if (isset($constant) && isset($temp['constant'])) {
                 // Can only match if constants and class match.
-                $maymatch = $constant == $temp['constant'] && $childClass == $tempClass;
+                $maymatch = $constant === $temp['constant'] && $childClass === $tempClass;
             } elseif (!isset($constant) && !isset($temp['constant'])) {
                 // Can only match if no constant expected and type matches or is generic.
                 $maymatch = !isset($child['constant']) && array_search($child['type'], [$temp['type'], ASN1::TYPE_ANY, ASN1::TYPE_CHOICE]) !== false;
@@ -685,8 +685,8 @@ class Constructed implements \ArrayAccess, \Countable, \Iterator, BaseType, \Str
             // can't be used to tell it apart from a sibling with the same CHOICE definition
             // (eg. issuerLogo [1] / subjectLogo [2] in RFC 9399's LogotypeExtn).
             $maymatch = isset($temp['constant']) &&
-                $child['constant'] == $temp['constant'] &&
-                $tempClass == ASN1::CLASS_CONTEXT_SPECIFIC;
+                $child['constant'] === $temp['constant'] &&
+                $tempClass === ASN1::CLASS_CONTEXT_SPECIFIC;
         }
 
         if ($maymatch) {
@@ -1032,7 +1032,7 @@ class Constructed implements \ArrayAccess, \Countable, \Iterator, BaseType, \Str
     private static function incrementDepth(int &$depth): void
     {
         $depth++;
-        if ($depth == ASN1::getRecursionDepth()) {
+        if ($depth === ASN1::getRecursionDepth()) {
             throw new ExcessivelyDeepDataException("Depth exceeds safe limits ($depth)");
         }
     }

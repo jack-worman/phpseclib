@@ -76,7 +76,7 @@ abstract class PKCS1 extends Progenitor
 
             // comparing $ecParams and $components['curve'] directly won't work because they'll have different Math\Common\FiniteField classes
             // even if the modulo is the same
-            if (isset($components['curve']) && self::encodeParameters($ecParams, false, []) != self::encodeParameters($components['curve'], false, [])) {
+            if (isset($components['curve']) && self::encodeParameters($ecParams, false, []) !== self::encodeParameters($components['curve'], false, [])) {
                 throw new UnexpectedValueException('EC PARAMETERS does not correspond to EC PRIVATE KEY');
             }
 
@@ -136,7 +136,7 @@ abstract class PKCS1 extends Progenitor
             throw new UnexpectedValueException("Unable to find $label");
         }
         $end += strlen("END $label");
-        while ($start > 0 && $key[$start - 1] == '-') {
+        while ($start > 0 && $key[$start - 1] === '-') {
             $start--;
         }
         $end += strspn($key, '-', $end);

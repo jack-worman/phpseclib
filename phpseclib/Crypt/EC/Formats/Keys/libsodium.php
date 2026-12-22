@@ -60,7 +60,7 @@ abstract class libsodium
                 break;
             case 96:
                 $public = substr($key, -32);
-                if (substr($key, 32, 32) != $public) {
+                if (substr($key, 32, 32) !== $public) {
                     throw new UnexpectedValueException('Keys with 96 bytes should have the 2nd and 3rd set of 32 bytes match');
                 }
                 $private = substr($key, 0, 32);
@@ -107,7 +107,7 @@ abstract class libsodium
         if (!isset($secret)) {
             throw new UnsupportedValueException('Private Key does not have a secret set');
         }
-        if (strlen($secret) != 32) {
+        if (strlen($secret) !== 32) {
             throw new LengthException('Private Key secret is not of the correct length');
         }
         if (isset($password)) {
