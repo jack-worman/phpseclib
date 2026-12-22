@@ -106,7 +106,7 @@ class Agent
                 throw new ServiceUnavailableException("Unable to connect to ssh-agent (Error $errno: $errstr)");
             }
         } else {
-            if (substr($address, 0, 9) != '\\\\.\\pipe\\' || str_contains(substr($address, 9), '\\')) {
+            if (substr($address, 0, 9) !== '\\\\.\\pipe\\' || str_contains(substr($address, 9), '\\')) {
                 throw new UnexpectedValueException('Address is not formatted as a named pipe should be');
             }
 
@@ -126,7 +126,7 @@ class Agent
     public function requestIdentities(): array
     {
         $packet = pack('NC', 1, self::SSH_AGENTC_REQUEST_IDENTITIES);
-        if (strlen($packet) != fwrite($this->fsock, $packet)) {
+        if (strlen($packet) !== fwrite($this->fsock, $packet)) {
             throw new ConnectionClosedException('Connection closed while requesting identities');
         }
 
@@ -134,7 +134,7 @@ class Agent
         $packet = $this->readBytes($length);
 
         [$type, $keyCount] = Strings::unpackSSH2('CN', $packet);
-        if ($type != self::SSH_AGENT_IDENTITIES_ANSWER) {
+        if ($type !== self::SSH_AGENT_IDENTITIES_ANSWER) {
             throw new UnexpectedValueException('Unable to request identities');
         }
 
@@ -174,7 +174,7 @@ class Agent
         $identities = $this->requestIdentities();
         $key = (string) $key;
         foreach ($identities as $identity) {
-            if (((string) $identity->getPublicKey()) == $key) {
+            if (((string) $identity->getPublicKey()) === $key) {
                 return $identity;
             }
         }
@@ -252,7 +252,7 @@ class Agent
                 continue;
             }
 
-            if (strlen($message) != fwrite($this->fsock, $message)) {
+            if (strlen($message) !== fwrite($this->fsock, $message)) {
                 throw new ConnectionClosedException('Connection closed attempting to forward data to SSH agent');
             }
 

@@ -60,7 +60,7 @@ abstract class OpenSSH extends Progenitor
 
         if (isset($parsed['paddedKey'])) {
             [$type] = Strings::unpackSSH2('s', $parsed['paddedKey']);
-            if ($type != $parsed['type']) {
+            if ($type !== $parsed['type']) {
                 throw new UnexpectedValueException("The public and private keys are not of the same type ($type vs $parsed[type])");
             }
 
@@ -90,7 +90,7 @@ abstract class OpenSSH extends Progenitor
         BigInteger $y,
         array $options = []
     ): string {
-        if ($q->getLength() != 160) {
+        if ($q->getLength() !== 160) {
             throw new LengthException('SSH only supports keys with an N (length of Group Order q) of 160');
         }
 

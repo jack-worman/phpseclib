@@ -116,9 +116,9 @@ class CRL implements \ArrayAccess, \Countable, \Iterator, Signable, \Stringable
 
     private static function loadString(string $crl, int $mode): Constructed
     {
-        if ($mode != ASN1::FORMAT_DER) {
+        if ($mode !== ASN1::FORMAT_DER) {
             $newcrl = ASN1::extractBER($crl);
-            if ($mode == ASN1::FORMAT_PEM && $crl == $newcrl) {
+            if ($mode === ASN1::FORMAT_PEM && $crl === $newcrl) {
                 throw new UnexpectedValueException('Unable to decode PEM');
             }
             $crl = $newcrl;
@@ -658,7 +658,7 @@ class CRL implements \ArrayAccess, \Countable, \Iterator, Signable, \Stringable
             return false;
         }
         foreach ($this->crl['tbsCertList']['crlExtensions'] as $ext) {
-            if ("$ext[extnId]" == $name) {
+            if ("$ext[extnId]" === $name) {
                 return true;
             }
         }
@@ -672,7 +672,7 @@ class CRL implements \ArrayAccess, \Countable, \Iterator, Signable, \Stringable
             return false;
         }
         foreach ($r['crlEntryExtensions'] as $ext) {
-            if ("$ext[extnId]" == $name) {
+            if ("$ext[extnId]" === $name) {
                 return true;
             }
         }
@@ -685,7 +685,7 @@ class CRL implements \ArrayAccess, \Countable, \Iterator, Signable, \Stringable
             return;
         }
         foreach ($this->crl['tbsCertList']['crlExtensions'] as $i => $ext) {
-            if ("$ext[extnId]" == $name) {
+            if ("$ext[extnId]" === $name) {
                 unset($this->crl['tbsCertList']['crlExtensions'][$i]);
             }
         }
@@ -702,7 +702,7 @@ class CRL implements \ArrayAccess, \Countable, \Iterator, Signable, \Stringable
             return;
         }
         foreach ($revoked['crlEntryExtensions'] as $i => $ext) {
-            if ("$ext[extnId]" == $name) {
+            if ("$ext[extnId]" === $name) {
                 unset($revoked['crlEntryExtensions'][$i]);
             }
         }
@@ -718,7 +718,7 @@ class CRL implements \ArrayAccess, \Countable, \Iterator, Signable, \Stringable
         if (isset($this->crl['tbsCertList']['crlExtensions'])) {
             foreach ($this->crl['tbsCertList']['crlExtensions'] as $i => $ext) {
                 $ext = &$this->crl['tbsCertList']['crlExtensions'][$i];
-                if ("$ext[extnId]" == $name) {
+                if ("$ext[extnId]" === $name) {
                     $ext['extnValue'] = $value;
                     if (isset($origCritical)) {
                         $ext['critical'] = $origCritical;
@@ -763,7 +763,7 @@ class CRL implements \ArrayAccess, \Countable, \Iterator, Signable, \Stringable
         }
         foreach ($revoked['crlEntryExtensions'] as $i => $ext) {
             $ext = &$revoked['crlEntryExtensions'][$i];
-            if ("$ext[extnId]" == $name) {
+            if ("$ext[extnId]" === $name) {
                 $ext['extnValue'] = $value;
                 if (isset($origCritical)) {
                     $ext['critical'] = $origCritical;

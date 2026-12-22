@@ -139,7 +139,7 @@ class Integer extends Base
      */
     private static function checkInstance(self $x, self $y): void
     {
-        if ($x->instanceID != $y->instanceID) {
+        if ($x->instanceID !== $y->instanceID) {
             throw new InvalidArgumentException('The instances of the two BinaryField\Integer objects do not match');
         }
     }
@@ -179,7 +179,7 @@ class Integer extends Base
     {
         $x = ltrim($x, "\0");
         $xbit = decbin(ord($x[0]));
-        $xlen = $xbit == '0' ? 0 : strlen($xbit);
+        $xlen = $xbit === '0' ? 0 : strlen($xbit);
         $len = strlen($x);
         if (!$len) {
             return -1;
@@ -227,7 +227,7 @@ class Integer extends Base
         $precomputed = [ltrim($x, "\0")];
         $x = strrev(BinaryField::base256ToBase2($x));
         $y = strrev(BinaryField::base256ToBase2($y));
-        if (strlen($x) == strlen($y)) {
+        if (strlen($x) === strlen($y)) {
             $length = strlen($x);
         } else {
             $length = max(strlen($x), strlen($y));
@@ -244,7 +244,7 @@ class Integer extends Base
             $precomputed[$i] = BinaryField::base2ToBase256($x . str_repeat('0', $i));
         }
         for ($i = 0; $i < strlen($y); $i++) {
-            if ($y[$i] == '1') {
+            if ($y[$i] === '1') {
                 $temp = $precomputed[$i & 7] . str_repeat("\0", $i >> 3);
                 $result ^= str_pad($temp, $size, "\0", STR_PAD_LEFT);
             }
@@ -262,7 +262,7 @@ class Integer extends Base
      */
     private static function polynomialMultiply(string $x, string $y): string
     {
-        if (strlen($x) == strlen($y)) {
+        if (strlen($x) === strlen($y)) {
             $length = strlen($x);
         } else {
             $length = max(strlen($x), strlen($y));
@@ -271,11 +271,11 @@ class Integer extends Base
         }
 
         switch (true) {
-            case PHP_INT_SIZE == 8 && $length <= 4:
-                return $length != 4 ?
+            case PHP_INT_SIZE === 8 && $length <= 4:
+                return $length !== 4 ?
                     self::subMultiply(str_pad($x, 4, "\0", STR_PAD_LEFT), str_pad($y, 4, "\0", STR_PAD_LEFT)) :
                     self::subMultiply($x, $y);
-            case PHP_INT_SIZE == 4 || $length > 32:
+            case PHP_INT_SIZE === 4 || $length > 32:
                 return self::regularPolynomialMultiply($x, $y);
         }
 
@@ -404,13 +404,13 @@ class Integer extends Base
         $remainder0 = static::$modulo[$this->instanceID];
         $remainder1 = $this->value;
 
-        if ($remainder1 == '') {
+        if ($remainder1 === '') {
             return new static($this->instanceID);
         }
 
         $aux0 = "\0";
         $aux1 = "\1";
-        while ($remainder1 != "\1") {
+        while ($remainder1 !== "\1") {
             [$q, $r] = self::polynomialDivide($remainder0, $remainder1);
             $remainder0 = $remainder1;
             $remainder1 = $r;

@@ -66,12 +66,12 @@ class OID implements BaseType, \Stringable
         if (!isset($this->name)) {
             if (preg_match('#^\d[\d\.]+\d$#', $this->value)) {
                 $temp = ASN1::getNameFromOID($this->value);
-                if ($temp != $this->value) {
+                if ($temp !== $this->value) {
                     $this->name = $temp;
                 }
             } else {
                 $temp = ASN1::getOIDFromName($this->value);
-                if ($temp != $this->value) {
+                if ($temp !== $this->value) {
                     $this->name = $this->value;
                     $this->value = $temp;
                 }

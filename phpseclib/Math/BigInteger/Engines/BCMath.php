@@ -139,7 +139,7 @@ class BCMath extends Engine
         $value = '';
         $current = $this->value;
 
-        if ($current[0] == '-') {
+        if ($current[0] === '-') {
             $current = substr($current, 1);
         }
 
@@ -216,8 +216,8 @@ class BCMath extends Engine
         $quotient->value = bcdiv($this->value, $y->value, 0);
         $remainder->value = bcmod($this->value, $y->value, 0);
 
-        if ($remainder->value[0] == '-') {
-            $remainder->value = bcadd($remainder->value, $y->value[0] == '-' ? substr($y->value, 1) : $y->value, 0);
+        if ($remainder->value[0] === '-') {
+            $remainder->value = bcadd($remainder->value, $y->value[0] === '-' ? substr($y->value, 1) : $y->value, 0);
         }
 
         return [$this->normalize($quotient), $this->normalize($remainder)];
@@ -258,7 +258,7 @@ class BCMath extends Engine
         $c = '0';
         $d = '1';
 
-        while (bccomp($v, '0', 0) != 0) {
+        while (bccomp($v, '0', 0) !== 0) {
             $q = bcdiv($u, $v, 0);
 
             $temp = $u;
@@ -305,7 +305,7 @@ class BCMath extends Engine
     public function abs(): static
     {
         $temp = new static();
-        $temp->value = strlen($this->value) && $this->value[0] == '-' ?
+        $temp->value = strlen($this->value) && $this->value[0] === '-' ?
             substr($this->value, 1) :
             $this->value;
 
@@ -391,7 +391,7 @@ class BCMath extends Engine
      */
     public function equals(BCMath $x): bool
     {
-        return $this->value == $x->value;
+        return $this->value === $x->value;
     }
 
     /**
@@ -521,13 +521,13 @@ class BCMath extends Engine
             return true;
         }
         // @phpstan-ignore binaryOp.invalid (The last character of the normalized decimal integer is one digit, 0-9; its modulo is safe on 32-bit and 64-bit PHP.)
-        if ($this->value[-1] % 2 == 0) {
+        if ($this->value[-1] % 2 === 0) {
             return false;
         }
 
         foreach (self::PRIMES as $prime) {
             $r = bcmod($this->value, (string) $prime, 0);
-            if ($r == '0') {
+            if ($r === '0') {
                 return $this->value == $prime;
             }
         }
@@ -552,7 +552,7 @@ class BCMath extends Engine
         $s = 0;
         // if $n was 1, $r would be 0 and this would be an infinite loop, hence our $this->equals(static::$one[static::class]) check earlier
         // @phpstan-ignore binaryOp.invalid (The last character of the normalized decimal integer is one digit, 0-9; its modulo is safe on 32-bit and 64-bit PHP.)
-        while ($r_value[-1] % 2 == 0) {
+        while ($r_value[-1] % 2 === 0) {
             $r_value = bcdiv($r_value, '2', 0);
             ++$s;
         }
@@ -612,7 +612,7 @@ class BCMath extends Engine
     public function isOdd(): bool
     {
         // @phpstan-ignore binaryOp.invalid (The last character of the normalized decimal integer is one digit, 0-9; its modulo is safe on 32-bit and 64-bit PHP.)
-        return $this->value[-1] % 2 == 1;
+        return $this->value[-1] % 2 === 1;
     }
 
     /**
@@ -633,7 +633,7 @@ class BCMath extends Engine
      */
     public function isNegative(): bool
     {
-        return strlen($this->value) && $this->value[0] == '-';
+        return strlen($this->value) && $this->value[0] === '-';
     }
 
     /**
@@ -649,7 +649,7 @@ class BCMath extends Engine
             return $temp;
         }
 
-        $temp->value = $temp->value[0] == '-' ?
+        $temp->value = $temp->value[0] === '-' ?
             substr($this->value, 1) :
             '-' . $this->value;
 

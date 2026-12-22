@@ -145,7 +145,7 @@ class SignedData implements \ArrayAccess, \Countable, \Iterator, Signable, \Stri
         $temp = self::load($this->toString(['binary' => true]))['content'];
         $content = &$this->cms['content'];
         foreach ($temp as $key => $val) {
-            if ($key == 'signerInfos') {
+            if ($key === 'signerInfos') {
                 continue;
             }
             $content[$key] = $val;
@@ -171,7 +171,7 @@ class SignedData implements \ArrayAccess, \Countable, \Iterator, Signable, \Stri
         ASN1::disableCacheInvalidation();
         try {
             for ($i = 0; $i < count($certs); $i++) {
-                if ($certs[$i]->index != 'certificate') {
+                if ($certs[$i]->index !== 'certificate') {
                     continue;
                 }
                 $certs[$i]['certificate'] = X509::load((string) $certs[$i]->getEncoded(), ASN1::FORMAT_DER);
@@ -186,7 +186,7 @@ class SignedData implements \ArrayAccess, \Countable, \Iterator, Signable, \Stri
         ASN1::disableCacheInvalidation();
         try {
             for ($i = 0; $i < count($crls); $i++) {
-                if ($crls[$i]->index != 'crl') {
+                if ($crls[$i]->index !== 'crl') {
                     continue;
                 }
                 $crls[$i]['crl'] = CRL::load((string) $crls[$i]->getEncoded(), ASN1::FORMAT_DER);
@@ -324,7 +324,7 @@ class SignedData implements \ArrayAccess, \Countable, \Iterator, Signable, \Stri
         // the CHOICE issuerAndSerialNumber, then the version MUST be 1.  If
         // the SignerIdentifier is subjectKeyIdentifier, then the version
         // MUST be 3.
-        $version = $type == CMS::ISSUER_AND_DN ? 'v1' : 'v3';
+        $version = $type === CMS::ISSUER_AND_DN ? 'v1' : 'v3';
 
         $signingTime = new \DateTimeImmutable('now', new \DateTimeZone(@date_default_timezone_get()));
         $hash = $this->calculateFileHash('sha256');
@@ -639,7 +639,7 @@ class SignedData implements \ArrayAccess, \Countable, \Iterator, Signable, \Stri
             }
         }
 
-        return $expected == $matches;
+        return $expected === $matches;
     }
 
     public function getEncoded(): string

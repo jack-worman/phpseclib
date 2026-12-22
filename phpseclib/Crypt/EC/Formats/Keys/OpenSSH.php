@@ -79,10 +79,10 @@ abstract class OpenSSH extends Progenitor
         if (isset($parsed['paddedKey'])) {
             $paddedKey = $parsed['paddedKey'];
             [$type] = Strings::unpackSSH2('s', $paddedKey);
-            if ($type != $parsed['type']) {
+            if ($type !== $parsed['type']) {
                 throw new UnexpectedValueException("The public and private keys are not of the same type ($type vs $parsed[type])");
             }
-            if ($type == 'ssh-ed25519') {
+            if ($type === 'ssh-ed25519') {
                 [, $key, $comment] = Strings::unpackSSH2('sss', $paddedKey);
                 $key = libsodium::load($key);
                 $key['comment'] = $comment;
@@ -99,10 +99,10 @@ abstract class OpenSSH extends Progenitor
             ];
         }
 
-        if ($parsed['type'] == 'ssh-ed25519') {
+        if ($parsed['type'] === 'ssh-ed25519') {
             // RFC 8709 § 4: string "ssh-ed25519", string key (32 bytes)
             [$publicKey] = Strings::unpackSSH2('s', $parsed['publicKey']);
-            if (strlen($publicKey) != 32) {
+            if (strlen($publicKey) !== 32) {
                 throw new UnexpectedValueException('Length of ssh-ed25519 key should be 32');
             }
             if (strlen($parsed['publicKey'])) {
@@ -114,7 +114,7 @@ abstract class OpenSSH extends Progenitor
         } else {
             // RFC 5656 § 3.1: string "ecdsa-sha2-[identifier]", string [identifier], string Q
             [$curveName, $publicKey] = Strings::unpackSSH2('ss', $parsed['publicKey']);
-            if ('ecdsa-sha2-' . $curveName != $parsed['type']) {
+            if ('ecdsa-sha2-' . $curveName !== $parsed['type']) {
                 throw new UnexpectedValueException('Key type ' . $parsed['type'] . ' does not match curve ' . $curveName);
             }
             if (strlen($parsed['publicKey'])) {
@@ -149,7 +149,7 @@ abstract class OpenSSH extends Progenitor
             throw new UnsupportedCurveException($name . ' is not a curve that the OpenSSH plugin supports');
         }
         $oid = Curves::OIDs[$name];
-        $aliases = array_filter(Curves::OIDs, fn ($v): bool => $v == $oid);
+        $aliases = array_filter(Curves::OIDs, fn ($v): bool => $v === $oid);
         $aliases = array_keys($aliases);
 
         for ($i = 0; $i < count($aliases); $i++) {
@@ -217,7 +217,7 @@ abstract class OpenSSH extends Progenitor
             if (!isset($secret)) {
                 throw new UnsupportedValueException('Private Key does not have a secret set');
             }
-            if (strlen($secret) != 32) {
+            if (strlen($secret) !== 32) {
                 throw new LengthException('Private Key secret is not of the correct length');
             }
 

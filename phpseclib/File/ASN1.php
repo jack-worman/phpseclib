@@ -251,7 +251,7 @@ abstract class ASN1
         $constructed = ($type >> 5) & 1;
 
         $tag = $type & 0x1F;
-        if ($tag == 0x1F) {
+        if ($tag === 0x1F) {
             $tag = 0;
             // process septets (since the eighth bit is ignored, it's not an octet)
             do {
@@ -266,7 +266,7 @@ abstract class ASN1
                 }
                 $tag <<= 7;
                 $temp &= 0x7F;
-                if ($offset == 2 && $temp == 0) {
+                if ($offset === 2 && $temp === 0) {
                     throw new UnexpectedValueException('Bits 7 to 1 of the first subsequent octet shall not be all zero');
                 }
                 $tag |= $temp;
@@ -291,7 +291,7 @@ abstract class ASN1
             throw new UnexpectedValueException('Not enough bytes to decode length');
         }
         $length = ord($encoded[$encoded_pos++]);
-        if ($length == 0x80) { // indefinite length
+        if ($length === 0x80) { // indefinite length
             // "[A sender shall] use the indefinite form (see 8.1.3.6) if the encoding is constructed and is not all
             //  immediately available." -- paragraph 8.1.3.2.c
             return null;
@@ -448,7 +448,7 @@ abstract class ASN1
         // decode UNIVERSAL tags
         switch ($tag) {
             case self::TYPE_BOOLEAN:
-                if (strlen($content) != 1) {
+                if (strlen($content) !== 1) {
                     // paragraph 8.2.1
                     if (!self::$blobsOnBadDecodes) {
                         // paragraph 8.8.2
@@ -580,9 +580,9 @@ abstract class ASN1
     {
         foreach ($mapping['children'] as $key => $option) {
             switch (true) {
-                case isset($option['constant']) && isset($decoded['constant']) && $option['constant'] == $decoded['constant']:
+                case isset($option['constant']) && isset($decoded['constant']) && $option['constant'] === $decoded['constant']:
                 // a tagged element's 'type' is its class, which must not match a universal type
-                case !isset($option['constant']) && !isset($decoded['constant']) && $option['type'] == $decoded['type']:
+                case !isset($option['constant']) && !isset($decoded['constant']) && $option['type'] === $decoded['type']:
                     return new Choice($key, self::map($decoded, $option, $rules[$key] ?? []));
             }
         }
@@ -638,14 +638,14 @@ abstract class ASN1
             return $decoded['content'];
         }
 
-        if ($mapping['type'] == self::TYPE_ANY) {
+        if ($mapping['type'] === self::TYPE_ANY) {
             if (isset($decoded['constant'])) {
                 throw new EncodedDataUnavailableException('To construct an Element object the original raw encoding needs to be available and it is not');
             }
             return $decoded['content'];
         }
 
-        if ($mapping['type'] == self::TYPE_CHOICE) {
+        if ($mapping['type'] === self::TYPE_CHOICE) {
             return self::mapChoice($decoded, $mapping, $rules);
         }
 
@@ -655,7 +655,7 @@ abstract class ASN1
             return isset($mapping['mapping']) ? self::applyMap($temp['content'], $mapping['mapping']) : $temp['content'];
         }
 
-        if (!isset($decoded['constant']) && $decoded['type'] == $mapping['type']) {
+        if (!isset($decoded['constant']) && $decoded['type'] === $mapping['type']) {
             return isset($mapping['mapping']) ? self::applyMap($decoded['content'], $mapping['mapping']) : $decoded['content'];
         }
 
@@ -864,7 +864,7 @@ abstract class ASN1
             if ($source instanceof Choice && strlen($encoded)) {
                 $child = $mapping['children'][$source->index] ?? null;
                 if (isset($child['constant'])) {
-                    if (isset($child['explicit']) || $child['type'] == self::TYPE_CHOICE) {
+                    if (isset($child['explicit']) || $child['type'] === self::TYPE_CHOICE) {
                         $encoded = chr((self::CLASS_CONTEXT_SPECIFIC << 6) | 0x20 | $child['constant']) . self::encodeLength(strlen($encoded)) . $encoded;
                     } else {
                         $encoded[0] = chr((self::CLASS_CONTEXT_SPECIFIC << 6) | (ord($encoded[0]) & 0x20) | $child['constant']);
@@ -877,7 +877,7 @@ abstract class ASN1
             return $encoded;
         }
 
-        if ($source instanceof Choice && $mapping['type'] != self::TYPE_CHOICE) {
+        if ($source instanceof Choice && $mapping['type'] !== self::TYPE_CHOICE) {
             $location = implode('/', array_merge(self::$location, isset($idx) ? [$idx] : []));
             throw new UnexpectedValueException('Choice objects can only be encoded with CHOICE mappings' . (strlen($location) ? " ($location)" : ''));
         }
@@ -922,7 +922,7 @@ abstract class ASN1
                         NOTE - The padding octets are for comparison purposes only and do not appear in the encodings."
 
                        -- sec 11.6 of http://www.itu.int/ITU-T/studygroups/com17/languages/X.690-0207.pdf  */
-                    if ($mapping['type'] == self::TYPE_SET) {
+                    if ($mapping['type'] === self::TYPE_SET) {
                         sort($value);
                     }
                     $value = implode('', $value);
@@ -959,7 +959,7 @@ abstract class ASN1
                             AUTOMATIC TAGS, but the type defined by "Type" is an untagged choice type, an untagged open type, or
                             an untagged "DummyReference" (see ITU-T Rec. X.683 | ISO/IEC 8824-4, 8.3)."
                          */
-                        if (isset($child['explicit']) || $child['type'] == self::TYPE_CHOICE) {
+                        if (isset($child['explicit']) || $child['type'] === self::TYPE_CHOICE) {
                             if ($child['constant'] <= 30) {
                                 $subtag = chr((self::CLASS_CONTEXT_SPECIFIC << 6) | 0x20 | $child['constant']);
                             } else {
@@ -1000,7 +1000,7 @@ abstract class ASN1
 
                     // if isset($child['constant']) is true then isset($child['optional']) should be true as well
                     if (isset($child['constant'])) {
-                        if (isset($child['explicit']) || $child['type'] == self::TYPE_CHOICE) {
+                        if (isset($child['explicit']) || $child['type'] === self::TYPE_CHOICE) {
                             $subtag = chr((self::CLASS_CONTEXT_SPECIFIC << 6) | 0x20 | $child['constant']);
                             $temp = $subtag . self::encodeLength(strlen($temp)) . $temp;
                         } else {
@@ -1175,7 +1175,7 @@ abstract class ASN1
             case self::TYPE_VIDEOTEX_STRING:
             case self::TYPE_GRAPHIC_STRING:
             case self::TYPE_GENERAL_STRING:
-                if ($source instanceof BaseType && $source->hasTypeID() && $source->getTypeID() != $tag) { // @phpstan-ignore method.notFound (Choice, the only BaseType without getTypeID(), is rejected above)
+                if ($source instanceof BaseType && $source->hasTypeID() && $source->getTypeID() !== $tag) { // @phpstan-ignore method.notFound (Choice, the only BaseType without getTypeID(), is rejected above)
                     throw new UnexpectedValueException('Object type does not match the expected type for ' . implode('/', self::$location));
                 }
                 $value = (string) $source;
@@ -1198,7 +1198,7 @@ abstract class ASN1
         }
 
         if (isset($mapping['cast'])) {
-            if (isset($mapping['explicit']) || $mapping['type'] == self::TYPE_CHOICE) {
+            if (isset($mapping['explicit']) || $mapping['type'] === self::TYPE_CHOICE) {
                 $value = chr($tag) . self::encodeLength(strlen($value)) . $value;
                 $tag = ($mapping['class'] << 6) | 0x20 | $mapping['cast'];
             } else {
@@ -1386,14 +1386,14 @@ abstract class ASN1
         // DateTime::createFromFormat skips non-digits in front of numbers and rolls
         // out-of-range fields over (month 13, Feb 30, 24:00, :60), so check the form here
         // and its warnings below
-        $pattern = $tag == self::TYPE_UTC_TIME ?
+        $pattern = $tag === self::TYPE_UTC_TIME ?
             '#^\d{10}(?:\d{2})?(?:Z|[+-](\d\d)(\d\d))?$#D' :
             '#^\d{14}(?:\.\d{1,6})?(?:Z|[+-](\d\d)(\d\d))?$#D';
         if (!preg_match($pattern, $content, $m) || (isset($m[1]) && ($m[1] > 23 || $m[2] > 59))) {
             throw new UnexpectedValueException('Malformed time');
         }
 
-        if ($tag == self::TYPE_UTC_TIME) {
+        if ($tag === self::TYPE_UTC_TIME) {
             // https://www.itu.int/ITU-T/studygroups/com17/languages/X.690-0207.pdf#page=28 says "the seconds
             // element shall always be present" but none-the-less I've seen X509 certs where it isn't and if the
             // browsers parse it phpseclib ought to too
@@ -1406,7 +1406,7 @@ abstract class ASN1
             $format .= '.u';
         }
 
-        if ($content[-1] == 'Z') {
+        if ($content[-1] === 'Z') {
             $content = substr($content, 0, -1) . '+0000';
         }
 
@@ -1414,7 +1414,7 @@ abstract class ASN1
             $format .= 'O';
         }
 
-        $result = $tag == self::TYPE_UTC_TIME ?
+        $result = $tag === self::TYPE_UTC_TIME ?
             UTCTime::createFromFormat($format, $content) :
             GeneralizedTime::createFromFormat($format, $content);
 
@@ -1456,11 +1456,11 @@ abstract class ASN1
             return;
         }
         foreach (new \DirectoryIterator(__DIR__ . '/ASN1/OIDs/') as $file) {
-            if ($file->getExtension() != 'php') {
+            if ($file->getExtension() !== 'php') {
                 continue;
             }
             $name = $file->getBasename('.php');
-            if ($name[0] == '.') {
+            if ($name[0] === '.') {
                 continue;
             }
             self::loadOIDs($name);

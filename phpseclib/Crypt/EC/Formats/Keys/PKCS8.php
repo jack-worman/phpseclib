@@ -87,13 +87,13 @@ abstract class PKCS8 extends Progenitor
 
         if (isset($isPublic)) {
             switch (true) {
-                case !$isPublic && $type == 'publicKey':
+                case !$isPublic && $type === 'publicKey':
                     throw new UnexpectedValueException('Human readable string claims non-public key but DER encoded string claims public key');
-                case $isPublic && $type == 'privateKey':
+                case $isPublic && $type === 'privateKey':
                     throw new UnexpectedValueException('Human readable string claims public key but DER encoded string claims private key');
             }
         } else {
-            $isPublic = $type == 'publicKey';
+            $isPublic = $type === 'publicKey';
         }
 
         switch ($key[$type . 'Algorithm']['algorithm']) {
@@ -144,7 +144,7 @@ abstract class PKCS8 extends Progenitor
             $key['privateKey'] = (string) $key['privateKey'];
             $components['curve'] = $key['privateKeyAlgorithm']['algorithm'] == 'id-Ed25519' ? new Ed25519() : new Ed448();
             $expected = chr(ASN1::TYPE_OCTET_STRING) . ASN1::encodeLength($components['curve']::SIZE);
-            if (substr($key['privateKey'], 0, 2) != $expected) {
+            if (substr($key['privateKey'], 0, 2) !== $expected) {
                 throw new UnexpectedValueException(
                     'The first two bytes of the ' .
                     $key['privateKeyAlgorithm']['algorithm'] .
@@ -177,7 +177,7 @@ abstract class PKCS8 extends Progenitor
             $components['curve'] = $key['privateKeyAlgorithm']['algorithm'] == 'id-X25519' ? new Curve25519() : new Curve448();
             $expected = chr(ASN1::TYPE_OCTET_STRING) . ASN1::encodeLength($components['curve']::SIZE);
             $privateKey = (string) $key['privateKey'];
-            if (substr($privateKey, 0, 2) != $expected) {
+            if (substr($privateKey, 0, 2) !== $expected) {
                 throw new UnexpectedValueException(
                     'The first two bytes of the ' .
                     $key['privateKeyAlgorithm']['algorithm'] .

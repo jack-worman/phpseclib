@@ -404,7 +404,7 @@ class Prime extends Base
             throw new UnexpectedValueException('Unable to derive Y coordinate');
         }
         $bn = $b->isOdd();
-        $yp = $ypn == $bn ? $b : $b->negate();
+        $yp = $ypn === $bn ? $b : $b->negate();
         return [$xp, $yp];
     }
 
@@ -477,7 +477,7 @@ class Prime extends Base
         for ($i = $length - 1; $i >= 1; $i -= 2) {
             $a = $i - 1;
             $b = $i;
-            if ($wndWidth[$a] != 1 || $wndWidth[$b] != 1) {
+            if ($wndWidth[$a] !== 1 || $wndWidth[$b] !== 1) {
                 $naf[$a] = $scalars[$a]->getNAF($wndWidth[$a]);
                 $naf[$b] = $scalars[$b]->getNAF($wndWidth[$b]);
                 $max = max(count($naf[$a]), count($naf[$b]), $max);
@@ -535,7 +535,7 @@ class Prime extends Base
                 $zero = true;
                 for ($j = 0; $j < $length; $j++) {
                     $temp[$j] = $naf[$j][$i] ?? 0;
-                    if ($temp[$j] != 0) {
+                    if ($temp[$j] !== 0) {
                         $zero = false;
                     }
                 }
@@ -559,7 +559,7 @@ class Prime extends Base
 
             for ($j = 0; $j < $length; $j++) {
                 $z = $temp[$j];
-                if ($z == 0) {
+                if ($z === 0) {
                     continue;
                 }
                 $p = $z > 0 ?
@@ -588,7 +588,7 @@ class Prime extends Base
 
         $res = [$point];
         $max = (1 << $wnd) - 1;
-        $dbl = $max == 1 ? null : $this->doublePoint($point);
+        $dbl = $max === 1 ? null : $this->doublePoint($point);
         for ($i = 1; $i < $max; $i++) {
             $res[] = $this->addPoint($res[$i - 1], $dbl);
         }
@@ -636,10 +636,10 @@ class Prime extends Base
             $m24 += $d2;
             $m24 &= 3;
 
-            if ($m14 == 3) {
+            if ($m14 === 3) {
                 $m14 = -1;
             }
-            if ($m24 == 3) {
+            if ($m24 === 3) {
                 $m24 = -1;
             }
 
@@ -648,7 +648,7 @@ class Prime extends Base
                 $m8 = $k1->testBit(0) + 2 * $k1->testBit(1) + 4 * $k1->testBit(2);
                 $m8 += $d1;
                 $m8 &= 7;
-                $u1 = ($m8 == 3 || $m8 == 5) && $m24 == 2 ? -$m14 : $m14;
+                $u1 = ($m8 === 3 || $m8 === 5) && $m24 === 2 ? -$m14 : $m14;
             }
             $jsf[0][] = $u1;
 
@@ -657,15 +657,15 @@ class Prime extends Base
                 $m8 = $k2->testBit(0) + 2 * $k2->testBit(1) + 4 * $k2->testBit(2);
                 $m8 += $d2;
                 $m8 &= 7;
-                $u2 = ($m8 == 3 || $m8 == 5) && $m14 == 2 ? -$m24 : $m24;
+                $u2 = ($m8 === 3 || $m8 === 5) && $m14 === 2 ? -$m24 : $m24;
             }
             $jsf[1][] = $u2;
 
             // second phase
-            if (2 * $d1 == $u1 + 1) {
+            if (2 * $d1 === $u1 + 1) {
                 $d1 = 1 - $d1;
             }
-            if (2 * $d2 == $u2 + 1) {
+            if (2 * $d2 === $u2 + 1) {
                 $d2 = 1 - $d2;
             }
             $k1 = $k1->bitwise_rightShift(1);
