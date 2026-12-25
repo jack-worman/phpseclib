@@ -25,6 +25,7 @@ use phpseclib4\Crypt\PublicKeyLoader;
 use phpseclib4\Exception\BadConfigurationException;
 use phpseclib4\Exception\BadMethodCallException;
 use phpseclib4\Exception\NoKeyLoadedException;
+use phpseclib4\Exception\UnsupportedCurveException;
 use phpseclib4\File\ASN1;
 use phpseclib4\File\ASN1\OIDs\Curves;
 use phpseclib4\Math\{BigInteger, PrimeField};
@@ -37,6 +38,7 @@ use function bin2hex;
 use function chr;
 use function defined;
 use function hex2bin;
+use function ksort;
 use function ord;
 use function pack;
 use function preg_match;
@@ -121,6 +123,32 @@ final class CurveTest extends PhpseclibTestCase
         $dA = self::isSlowCurve($name) ? new BigInteger(random_bytes(8), 256) : $curve->createRandomMultiplier();
         $QA = $curve->multiplyPoint($curve->getBasePoint(), $dA);
         $this->assertTrue($curve->verifyPoint($QA), "Failed to verify point multiplication on curve $name with $dA");
+    }
+
+    /**
+     * Every class in Curves/ needs to be in the list of named curves
+     */
+    public function testNamedCurveList(): void
+    {
+        $expected = [];
+        foreach (new \DirectoryIterator(__DIR__ . '/../../../../phpseclib/Crypt/EC/Curves/') as $file) {
+            if ($file->getExtension() === 'php') {
+                $name = $file->getBasename('.php');
+                $expected[$name] = 'phpseclib4\Crypt\EC\Curves\\' . $name;
+            }
+        }
+        $actual = EC::getCurveClasses();
+        ksort($expected);
+        ksort($actual);
+        $this->assertSame($expected, $actual);
+    }
+
+    public function testGetCurveClass(): void
+    {
+        $this->assertSame(Ed25519::class, EC::getCurveClass('ED25519'));
+
+        $this->expectException(UnsupportedCurveException::class);
+        EC::getCurveClass('nistp999');
     }
 
     /**
