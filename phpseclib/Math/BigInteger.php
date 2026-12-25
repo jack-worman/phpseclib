@@ -30,11 +30,11 @@ declare(strict_types=1);
 namespace phpseclib4\Math;
 
 use phpseclib4\Exception\BadConfigurationException;
-use phpseclib4\Math\BigInteger\Engines\Engine;
+use phpseclib4\Math\BigInteger\Engines\{BCMath, Engine, GMP, PHP32, PHP64};
 
+use function array_change_key_case;
 use function array_map;
-use function class_exists;
-use function method_exists;
+use function strtolower;
 
 /**
  * Pure-PHP arbitrary precision integer arithmetic library. Supports base-2, base-10, base-16, and base-256
@@ -49,6 +49,19 @@ class BigInteger implements \JsonSerializable, \Stringable
      * @var class-string<Engine>
      */
     private static string $mainEngine;
+
+    /**
+     * Main Engines
+     *
+     * @see self::setEngine()
+     * @var array<string, class-string<Engine>>
+     */
+    private static array $mainEngines = [
+        'BCMath' => BCMath::class,
+        'GMP' => GMP::class,
+        'PHP32' => PHP32::class,
+        'PHP64' => PHP64::class,
+    ];
 
     /**
      * Selected Engines
@@ -73,14 +86,15 @@ class BigInteger implements \JsonSerializable, \Stringable
     {
         self::$engines = [];
 
-        $fqmain = 'phpseclib4\\Math\\BigInteger\\Engines\\' . $main;
-        if (!class_exists($fqmain) || !method_exists($fqmain, 'isValidEngine')) {
+        $mainEngines = array_change_key_case(self::$mainEngines);
+        $lower = strtolower($main);
+        if (!isset($mainEngines[$lower])) {
             throw new BadConfigurationException("$main is not a valid engine");
         }
+        $fqmain = $mainEngines[$lower];
         if (!$fqmain::isValidEngine()) {
             throw new BadConfigurationException("$main is not setup correctly on this system");
         }
-        /** @var class-string<Engine> $fqmain */
         self::$mainEngine = $fqmain;
 
         $found = false;

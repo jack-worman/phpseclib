@@ -49,6 +49,7 @@ use function chr;
 use function defined;
 use function hex2bin;
 use function implode;
+use function ksort;
 use function ltrim;
 use function memory_get_usage;
 use function ord;
@@ -1398,5 +1399,23 @@ RVJUSU5PTUlTX1VOSVRFX0hPUk9EQVRBR0VfODE2MTBfMDA1MDAwMDQyMA==');
             ['a' => 5],
             ['type' => ASN1::TYPE_SEQUENCE, 'children' => ['a' => ['type' => ASN1::TYPE_INTEGER]]] + $map
         )));
+    }
+
+    /**
+     * Every class in OIDs/ needs to be in the list of OID classes
+     */
+    public function testOIDClassList(): void
+    {
+        $expected = [];
+        foreach (new \DirectoryIterator(__DIR__ . '/../../../phpseclib/File/ASN1/OIDs/') as $file) {
+            if ($file->getExtension() === 'php') {
+                $name = $file->getBasename('.php');
+                $expected[$name] = 'phpseclib4\File\ASN1\OIDs\\' . $name;
+            }
+        }
+        $actual = (new \ReflectionClassConstant(ASN1::class, 'OID_CLASSES'))->getValue();
+        ksort($expected);
+        ksort($actual);
+        $this->assertSame($expected, $actual);
     }
 }
