@@ -39,6 +39,16 @@ class GMP extends Engine
     const ENGINE_DIR = 'GMP';
 
     /**
+     * Modular Exponentiation Engines
+     *
+     * @see self::setModExpEngine()
+     * @var array<string, class-string>
+     */
+    const MODEXP_ENGINES = [
+        'DefaultEngine' => GMP\DefaultEngine::class
+    ];
+
+    /**
      * Test for engine validity
      *
      * @return bool

@@ -65,6 +65,23 @@ abstract class PHP extends Engine
     const ENGINE_DIR = 'PHP';
 
     /**
+     * Modular Exponentiation Engines
+     *
+     * @see self::setModExpEngine()
+     * @var array<string, class-string>
+     */
+    const MODEXP_ENGINES = [
+        'DefaultEngine' => PHP\DefaultEngine::class,
+        'OpenSSL' => PHP\OpenSSL::class,
+        'Reductions\Barrett' => PHP\Reductions\Barrett::class,
+        'Reductions\Classic' => PHP\Reductions\Classic::class,
+        'Reductions\EvalBarrett' => PHP\Reductions\EvalBarrett::class,
+        'Reductions\Montgomery' => PHP\Reductions\Montgomery::class,
+        'Reductions\MontgomeryMult' => PHP\Reductions\MontgomeryMult::class,
+        'Reductions\PowerOfTwo' => PHP\Reductions\PowerOfTwo::class
+    ];
+
+    /**
      * Default constructor
      *
      * @param mixed $x integer Base-10 number or base-$base number if $base set.

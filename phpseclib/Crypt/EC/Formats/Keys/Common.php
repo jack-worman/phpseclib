@@ -207,10 +207,7 @@ trait Common
             throw new \RuntimeException('No parameters are present');
         }
         if (isset($params['namedCurve'])) {
-            $curve = '\phpseclib3\Crypt\EC\Curves\\' . $params['namedCurve'];
-            if (!class_exists($curve)) {
-                throw new UnsupportedCurveException('Named Curve of ' . $params['namedCurve'] . ' is not supported');
-            }
+            $curve = EC::getCurveClass($params['namedCurve']);
             return new $curve();
         }
         if (isset($params['implicitCurve'])) {
@@ -401,12 +398,7 @@ trait Common
                     ['namedCurve' => $name] :
                     ASN1::encodeDER(['namedCurve' => $name], Maps\ECParameters::MAP);
             }
-            foreach (new \DirectoryIterator(__DIR__ . '/../../Curves/') as $file) {
-                if ($file->getExtension() != 'php') {
-                    continue;
-                }
-                $testName = $file->getBasename('.php');
-                $class = 'phpseclib3\Crypt\EC\Curves\\' . $testName;
+            foreach (EC::getCurveClasses() as $testName => $class) {
                 $reflect = new \ReflectionClass($class);
                 if ($reflect->isFinal()) {
                     continue;

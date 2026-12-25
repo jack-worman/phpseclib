@@ -77,6 +77,26 @@ abstract class RSA extends AsymmetricKey
     const ALGORITHM = 'RSA';
 
     /**
+     * Key Formats
+     *
+     * @see AsymmetricKey::loadPlugins()
+     * @var array<string, list<class-string>>
+     */
+    protected static $formats = [
+        'Keys' => [
+            RSA\Formats\Keys\JWK::class,
+            RSA\Formats\Keys\MSBLOB::class,
+            RSA\Formats\Keys\OpenSSH::class,
+            RSA\Formats\Keys\PKCS1::class,
+            RSA\Formats\Keys\PKCS8::class,
+            PSS::class,
+            RSA\Formats\Keys\PuTTY::class,
+            RSA\Formats\Keys\Raw::class,
+            RSA\Formats\Keys\XML::class
+        ]
+    ];
+
+    /**
      * Use {@link http://en.wikipedia.org/wiki/Optimal_Asymmetric_Encryption_Padding Optimal Asymmetric Encryption Padding}
      * (OAEP) for encryption / decryption.
      *

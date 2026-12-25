@@ -64,6 +64,32 @@ abstract class EC extends AsymmetricKey
     const ALGORITHM = 'EC';
 
     /**
+     * Key and Signature Formats
+     *
+     * @see AsymmetricKey::loadPlugins()
+     * @var array<string, list<class-string>>
+     */
+    protected static $formats = [
+        'Keys' => [
+            EC\Formats\Keys\JWK::class,
+            EC\Formats\Keys\libsodium::class,
+            EC\Formats\Keys\MontgomeryPrivate::class,
+            EC\Formats\Keys\MontgomeryPublic::class,
+            EC\Formats\Keys\OpenSSH::class,
+            PKCS1::class,
+            PKCS8::class,
+            EC\Formats\Keys\PuTTY::class,
+            EC\Formats\Keys\XML::class
+        ],
+        'Signature' => [
+            EC\Formats\Signature\ASN1::class,
+            EC\Formats\Signature\IEEE::class,
+            EC\Formats\Signature\Raw::class,
+            EC\Formats\Signature\SSH2::class
+        ]
+    ];
+
+    /**
      * Public Key QA
      *
      * @var object[]
@@ -135,6 +161,84 @@ abstract class EC extends AsymmetricKey
     protected static $forcedEngine = null;
 
     /**
+     * Named Curves
+     *
+     * @var array<string, class-string<EC\BaseCurves\Base>>
+     */
+    private static $curves = [
+        'Curve25519' => Curve25519::class,
+        'Curve448' => Curve448::class,
+        'Ed25519' => Ed25519::class,
+        'Ed448' => Ed448::class,
+        'brainpoolP160r1' => EC\Curves\brainpoolP160r1::class,
+        'brainpoolP160t1' => EC\Curves\brainpoolP160t1::class,
+        'brainpoolP192r1' => EC\Curves\brainpoolP192r1::class,
+        'brainpoolP192t1' => EC\Curves\brainpoolP192t1::class,
+        'brainpoolP224r1' => EC\Curves\brainpoolP224r1::class,
+        'brainpoolP224t1' => EC\Curves\brainpoolP224t1::class,
+        'brainpoolP256r1' => EC\Curves\brainpoolP256r1::class,
+        'brainpoolP256t1' => EC\Curves\brainpoolP256t1::class,
+        'brainpoolP320r1' => EC\Curves\brainpoolP320r1::class,
+        'brainpoolP320t1' => EC\Curves\brainpoolP320t1::class,
+        'brainpoolP384r1' => EC\Curves\brainpoolP384r1::class,
+        'brainpoolP384t1' => EC\Curves\brainpoolP384t1::class,
+        'brainpoolP512r1' => EC\Curves\brainpoolP512r1::class,
+        'brainpoolP512t1' => EC\Curves\brainpoolP512t1::class,
+        'nistb233' => EC\Curves\nistb233::class,
+        'nistb409' => EC\Curves\nistb409::class,
+        'nistk163' => EC\Curves\nistk163::class,
+        'nistk233' => EC\Curves\nistk233::class,
+        'nistk283' => EC\Curves\nistk283::class,
+        'nistk409' => EC\Curves\nistk409::class,
+        'nistp192' => EC\Curves\nistp192::class,
+        'nistp224' => EC\Curves\nistp224::class,
+        'nistp256' => EC\Curves\nistp256::class,
+        'nistp384' => EC\Curves\nistp384::class,
+        'nistp521' => EC\Curves\nistp521::class,
+        'nistt571' => EC\Curves\nistt571::class,
+        'prime192v1' => EC\Curves\prime192v1::class,
+        'prime192v2' => EC\Curves\prime192v2::class,
+        'prime192v3' => EC\Curves\prime192v3::class,
+        'prime239v1' => EC\Curves\prime239v1::class,
+        'prime239v2' => EC\Curves\prime239v2::class,
+        'prime239v3' => EC\Curves\prime239v3::class,
+        'prime256v1' => EC\Curves\prime256v1::class,
+        'secp112r1' => EC\Curves\secp112r1::class,
+        'secp112r2' => EC\Curves\secp112r2::class,
+        'secp128r1' => EC\Curves\secp128r1::class,
+        'secp128r2' => EC\Curves\secp128r2::class,
+        'secp160k1' => EC\Curves\secp160k1::class,
+        'secp160r1' => EC\Curves\secp160r1::class,
+        'secp160r2' => EC\Curves\secp160r2::class,
+        'secp192k1' => EC\Curves\secp192k1::class,
+        'secp192r1' => EC\Curves\secp192r1::class,
+        'secp224k1' => EC\Curves\secp224k1::class,
+        'secp224r1' => EC\Curves\secp224r1::class,
+        'secp256k1' => EC\Curves\secp256k1::class,
+        'secp256r1' => EC\Curves\secp256r1::class,
+        'secp384r1' => EC\Curves\secp384r1::class,
+        'secp521r1' => EC\Curves\secp521r1::class,
+        'sect113r1' => EC\Curves\sect113r1::class,
+        'sect113r2' => EC\Curves\sect113r2::class,
+        'sect131r1' => EC\Curves\sect131r1::class,
+        'sect131r2' => EC\Curves\sect131r2::class,
+        'sect163k1' => EC\Curves\sect163k1::class,
+        'sect163r1' => EC\Curves\sect163r1::class,
+        'sect163r2' => EC\Curves\sect163r2::class,
+        'sect193r1' => EC\Curves\sect193r1::class,
+        'sect193r2' => EC\Curves\sect193r2::class,
+        'sect233k1' => EC\Curves\sect233k1::class,
+        'sect233r1' => EC\Curves\sect233r1::class,
+        'sect239k1' => EC\Curves\sect239k1::class,
+        'sect283k1' => EC\Curves\sect283k1::class,
+        'sect283r1' => EC\Curves\sect283r1::class,
+        'sect409k1' => EC\Curves\sect409k1::class,
+        'sect409r1' => EC\Curves\sect409r1::class,
+        'sect571k1' => EC\Curves\sect571k1::class,
+        'sect571r1' => EC\Curves\sect571r1::class
+    ];
+
+    /**
      * Create public / private key pair.
      *
      * @param string $curve
@@ -150,11 +254,7 @@ abstract class EC extends AsymmetricKey
         }
 
         $curveName = self::getCurveCase($curve);
-        $curve = '\phpseclib3\Crypt\EC\Curves\\' . $curveName;
-
-        if (!class_exists($curve)) {
-            throw new UnsupportedCurveException('Named Curve of ' . $curveName . ' is not supported');
-        }
+        $curve = self::getCurveClass($curveName);
 
         $reflect = new \ReflectionClass($curve);
         $curveName = $reflect->isFinal() ?
@@ -252,6 +352,36 @@ abstract class EC extends AsymmetricKey
             return 'brainpoolP' . substr($curveName, 10);
         }
         return $curveName;
+    }
+
+    /**
+     * Returns the class of a named curve
+     *
+     * Curve names are case-insensitive.
+     *
+     * @internal
+     * @param string $name
+     * @return class-string<EC\BaseCurves\Base>
+     */
+    public static function getCurveClass($name)
+    {
+        $curves = array_change_key_case(self::$curves);
+        $lower = strtolower($name);
+        if (!isset($curves[$lower])) {
+            throw new UnsupportedCurveException('Named Curve of ' . $name . ' is not supported');
+        }
+        return $curves[$lower];
+    }
+
+    /**
+     * Returns the classes of all named curves, keyed by name
+     *
+     * @internal
+     * @return array<string, class-string<EC\BaseCurves\Base>>
+     */
+    public static function getCurveClasses()
+    {
+        return self::$curves;
     }
 
     /**
@@ -501,12 +631,7 @@ abstract class EC extends AsymmetricKey
     public static function convertPointToPublicKey($curveName, $secret, $toPublicKey = true)
     {
         $curveName = self::getCurveCase($curveName);
-        $curve = '\phpseclib3\Crypt\EC\Curves\\' . $curveName;
-
-        if (!class_exists($curve)) {
-            throw new UnsupportedCurveException('Named Curve of ' . $curveName . ' is not supported');
-        }
-
+        $curve = self::getCurveClass($curveName);
         $curve = new $curve();
         if (!$curve instanceof TwistedEdwardsCurve) {
             if ($curve instanceof MontgomeryCurve) {
