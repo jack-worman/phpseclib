@@ -19,14 +19,11 @@ use phpseclib4\Math\BigInteger\Engines\PHP;
 use phpseclib4\Math\BigInteger\Engines\PHP\Base;
 
 use function abs;
-use function array_map;
 use function array_unshift;
 use function count;
 use function floor;
 use function fmod;
-use function implode;
 use function is_float;
-use function uniqid;
 
 /**
  * PHP Dynamic Barrett Modular Exponentiation Engine
@@ -62,22 +59,21 @@ abstract class EvalBarrett extends Base
     {
         $m_length = count($m->value);
 
+        $rhs = new $class();
+        $rhs->value = $m->value;
+        $divide = static function (array $n) use ($rhs, $class): array {
+            $lhs = new $class();
+            $lhs->value = $n;
+            [, $temp] = $lhs->divide($rhs);
+            return $temp->value;
+        };
+
         if ($m_length < 5) {
-            $code = '
-                $lhs = new ' . $class . '();
-                $lhs->value = $x;
-                $rhs = new ' . $class . '();
-                $rhs->value = [' .
-                implode(',', array_map(self::float2string(...), $m->value)) . '];
-                [, $temp] = $lhs->divide($rhs);
-                return $temp->value;
-            ';
-            eval('$func = function ($x) { ' . $code . '};');
-            // @phpstan-ignore variable.undefined (The eval's only statement assigns $func; a parse error throws before this line.)
-            self::$custom_reduction = $func;
-            // @phpstan-ignore variable.undefined (The eval's only statement assigns $func; a parse error throws before this line.)
-            return $func;
+            return self::$custom_reduction = $divide;
         }
+
+        // the number of digits up to which Barrett reduction works
+        $max_length = 2 * $m_length;
 
         $correctionNeeded = false;
         if ($m_length & 1) {
@@ -85,6 +81,7 @@ abstract class EvalBarrett extends Base
             $m = clone $m;
             array_unshift($m->value, 0);
             $m_length++;
+            $max_length++;
         }
 
         $lhs = new $class();
@@ -92,7 +89,6 @@ abstract class EvalBarrett extends Base
 
         $lhs_value = self::array_repeat(0, $m_length + ($m_length >> 1));
         $lhs_value[] = 1;
-        $rhs = new $class();
 
         [$u, $m1] = $lhs->divide($m);
 
@@ -101,7 +97,6 @@ abstract class EvalBarrett extends Base
         } else {
             $lhs_value = self::array_repeat(0, 2 * $m_length);
             $lhs_value[] = 1;
-            $rhs = new $class();
 
             [$u] = $lhs->divide($m);
             $u = $u->value;
@@ -112,22 +107,14 @@ abstract class EvalBarrett extends Base
 
         $cutoff = count($m) + (count($m) >> 1);
 
-        $code = $correctionNeeded ?
-            'array_unshift($n, 0);' :
-            '';
+        $code = 'if (count($n) > ' . $max_length . ') {
+                return $divide($n);
+            }';
+        if ($correctionNeeded) {
+            $code .= 'array_unshift($n, 0);';
+        }
 
         $code .= '
-            if (count($n) > ' . (2 * count($m)) . ') {
-                $lhs = new ' . $class . '();
-                $rhs = new ' . $class . '();
-                $lhs->value = $n;
-                $rhs->value = [' .
-                implode(',', array_map(self::float2string(...), $m)) . '];
-                [, $temp] = $lhs->divide($rhs);' .
-                ($correctionNeeded ? 'array_shift($temp->value);' : '') . '
-                return $temp->value;
-            }
-
             $lsd = array_slice($n, 0, ' . $cutoff . ');
             $msd = array_slice($n, ' . $cutoff . ');';
 
@@ -158,13 +145,19 @@ abstract class EvalBarrett extends Base
 
         $code .= 'return $temp;';
 
-        eval('$func = function ($n) { ' . $code . '};');
+        return self::$custom_reduction = eval('return static function (array $n) use ($divide): array { ' . $code . '};');
+    }
 
-        // @phpstan-ignore variable.undefined (The eval's only statement assigns $func; a parse error throws before this line.)
-        self::$custom_reduction = $func;
-
-        // @phpstan-ignore variable.undefined (The eval's only statement assigns $func; a parse error throws before this line.)
-        return $func;
+    /**
+     * Inline Split
+     *
+     * Splits $value into a digit and what's left for the next one
+     */
+    private static function generateInlineSplit(string $value, string $digit, string $carry, string $class): string
+    {
+        return $class::BASE === 26 ?
+            $carry . ' = intval(' . $value . ' / ' . $class::BASE_FULL . ');' . $digit . ' = (int) (' . $value . ' - ' . $class::BASE_FULL . ' * ' . $carry . ');' :
+            $carry . ' = ' . $value . ' >> ' . $class::BASE . ';' . $digit . ' = ' . $value . ' & ' . $class::MAX_DIGIT . ';';
     }
 
     /**
@@ -200,53 +193,19 @@ abstract class EvalBarrett extends Base
                 $' . $output . ' = [];
             }else{
             $' . $output . ' = array_fill(0, $length + ' . count($arr) . ', 0);
-            $carry = 0;';
-
-        for ($i = 0; $i < count($arr); $i++) {
-            $regular .= '
-                $subtemp = $' . $input . '[0] * ' . $arr[$i];
-            $regular .= $i ? ' + $carry;' : ';';
-
-            $regular .= '$carry = ';
-            $regular .= $class::BASE === 26 ?
-            'intval($subtemp / 0x4000000);' :
-            '$subtemp >> 31;';
-            $regular .=
-            '$' . $output . '[' . $i . '] = ';
-            if ($class::BASE === 26) {
-                $regular .= '(int) (';
-            }
-            $regular .= '$subtemp - ' . $class::BASE_FULL . ' * $carry';
-            $regular .= $class::BASE === 26 ? ');' : ';';
-        }
-
-        $regular .= '$' . $output . '[' . count($arr) . '] = $carry;';
-
-        $regular .= '
-            for ($i = 1; $i < $length; ++$i) {';
+            for ($i = 0; $i < $length; ++$i) {
+                $digit = $' . $input . '[$i];
+                $k = $i;
+                $carry = 0;';
 
         for ($j = 0; $j < count($arr); $j++) {
-            $regular .= $j ? '$k++;' : '$k = $i;';
             $regular .= '
-                $subtemp = $' . $output . '[$k] + $' . $input . '[$i] * ' . $arr[$j];
-            $regular .= $j ? ' + $carry;' : ';';
-
-            $regular .= '$carry = ';
-            $regular .= $class::BASE === 26 ?
-                'intval($subtemp / 0x4000000);' :
-                '$subtemp >> 31;';
-            $regular .=
-                '$' . $output . '[$k] = ';
-            if ($class::BASE === 26) {
-                $regular .= '(int) (';
-            }
-            $regular .= '$subtemp - ' . $class::BASE_FULL . ' * $carry';
-            $regular .= $class::BASE === 26 ? ');' : ';';
+                $subtemp = $' . $output . '[$k] + $digit * ' . $arr[$j] . ' + $carry;';
+            $regular .= self::generateInlineSplit('$subtemp', '$' . $output . '[$k]', '$carry', $class);
+            $regular .= '++$k;';
         }
 
-        $regular .= '$' . $output . '[++$k] = $carry; $carry = 0;';
-
-        $regular .= '}}';
+        $regular .= '$' . $output . '[$k] = $carry; }}';
 
         // TODO: use Karatsuba multiplication for large numbers
         return $regular;
@@ -269,11 +228,8 @@ abstract class EvalBarrett extends Base
                 $carry = $sum >= ' . self::float2string($class::MAX_DIGIT2) . ';
                 $sum = $carry ? $sum - ' . self::float2string($class::MAX_DIGIT2) . ' : $sum;';
 
-        $code .= $class::BASE === 26 ?
-            '$upper = intval($sum / 0x4000000); $' . $result . '[$i] = (int) ($sum - ' . $class::BASE_FULL . ' * $upper);' :
-            '$upper = $sum >> 31; $' . $result . '[$i] = $sum - ' . $class::BASE_FULL . ' * $upper;';
+        $code .= self::generateInlineSplit('$sum', '$' . $result . '[$i]', '$' . $result . '[$j]', $class);
         $code .= '
-                $' . $result . '[$j] = $upper;
             }
             if ($j == $length) {
                 $sum = $' . $result . '[$i] + $_' . $y . '[$i] + $carry;
@@ -310,21 +266,9 @@ abstract class EvalBarrett extends Base
                 $carry = $sum < 0;
                 if ($carry) {
                     $sum+= ' . self::float2string($class::MAX_DIGIT2) . ';
-                }
-                $subtemp = ';
-        $code .= $class::BASE === 26 ?
-            'intval($sum / 0x4000000);' :
-            '$sum >> 31;';
-        $code .= '$' . $result . '[$i] = ';
-        if ($class::BASE === 26) {
-            $code .= '(int) (';
-        }
-        $code .= '$sum - ' . $class::BASE_FULL . ' * $subtemp';
-        if ($class::BASE === 26) {
-            $code .= ')';
-        }
-        $code .= ';
-                $' . $result . '[$j] = $subtemp;
+                }';
+        $code .= self::generateInlineSplit('$sum', '$' . $result . '[$i]', '$' . $result . '[$j]', $class);
+        $code .= '
             }
             if ($j == $size) {
                 $sum = $' . $known . '[$i] - $' . $unknown . '[$i] - $carry;
@@ -365,22 +309,8 @@ abstract class EvalBarrett extends Base
             $code .= ';
                 if ($carry = $sum < 0) {
                     $sum+= ' . self::float2string($class::MAX_DIGIT2) . ';
-                }
-                $subtemp = ';
-            $code .= $class::BASE === 26 ?
-                'intval($sum / 0x4000000);' :
-                '$sum >> 31;';
-            $code .= '
-                $' . $result . '[' . $i . '] = ';
-            if ($class::BASE === 26) {
-                $code .= ' (int) (';
-            }
-            $code .= '$sum - ' . $class::BASE_FULL . ' * $subtemp';
-            if ($class::BASE === 26) {
-                $code .= ')';
-            }
-            $code .= ';
-                $' . $result . '[' . $j . '] = $subtemp;';
+                }';
+            $code .= self::generateInlineSplit('$sum', '$' . $result . '[' . $i . ']', '$' . $result . '[' . $j . ']', $class);
         }
 
         $code .= '$i = ' . $i . ';';
@@ -414,31 +344,26 @@ abstract class EvalBarrett extends Base
      */
     private static function generateInlineCompare(array $known, string $unknown, string $subcode): string
     {
-        $uniqid = uniqid();
-        $code = 'loop_' . $uniqid . ':
+        $code = '
+            while (true) {
             $clength = count($' . $unknown . ');
             switch (true) {
                 case $clength < ' . count($known) . ':
-                    goto end_' . $uniqid . ';
-                case $clength > ' . count($known) . ':';
+                    break 2;
+                case $clength > ' . count($known) . ':
+                    break;';
         for ($i = count($known) - 1; $i >= 0; $i--) {
             $code .= '
                 case $' . $unknown . '[' . $i . '] > ' . $known[$i] . ':
-                    goto subcode_' . $uniqid . ';
+                    break;
                 case $' . $unknown . '[' . $i . '] < ' . $known[$i] . ':
-                    goto end_' . $uniqid . ';';
+                    break 2;';
         }
-        $code .= '
-                default:
-                    // do subcode
+
+        return $code . '
             }
-
-            subcode_' . $uniqid . ':' . $subcode . '
-            goto loop_' . $uniqid . ';
-
-            end_' . $uniqid . ':';
-
-        return $code;
+            ' . $subcode . '
+            }';
     }
 
     /**
