@@ -77,6 +77,7 @@ use function ord;
 use function pack;
 use function str_pad;
 use function str_repeat;
+use function str_replace;
 use function str_split;
 use function strlen;
 use function strrev;
@@ -974,6 +975,9 @@ abstract class SymmetricKey
             unset($cipher->poly1305Key);
             $cipher->usePoly1305 = false;
             $ciphertext = $cipher->encrypt($plaintext);
+            // without this, a continuous buffer would encrypt every message with the same IV
+            $this->encryptIV = $cipher->encryptIV;
+            $this->enbuffer = $cipher->enbuffer;
             $this->newtag = $this->poly1305($ciphertext);
             return $ciphertext;
         }
@@ -1071,7 +1075,7 @@ abstract class SymmetricKey
 
         if ($this->engine === self::ENGINE_EVAL) {
             $inline = $this->inline_crypt;
-            return $inline('encrypt', $plaintext);
+            return $inline('encrypt', $plaintext, $this);
         }
 
         $buffer = &$this->enbuffer;
@@ -1292,6 +1296,8 @@ abstract class SymmetricKey
                 unset($cipher->poly1305Key);
                 $cipher->usePoly1305 = false;
                 $plaintext = $cipher->decrypt($ciphertext);
+                $this->decryptIV = $cipher->decryptIV;
+                $this->debuffer = $cipher->debuffer;
             }
             $this->oldtag = null;
             // @phpstan-ignore variable.undefined (FLOW-002: GCM assigns $plaintext above; Poly1305 assigns after successful tag validation.)
@@ -1397,7 +1403,7 @@ abstract class SymmetricKey
 
         if ($this->engine === self::ENGINE_EVAL) {
             $inline = $this->inline_crypt;
-            return $inline('decrypt', $ciphertext);
+            return $inline('decrypt', $ciphertext, $this);
         }
 
         $block_size = $this->block_size;
@@ -2769,24 +2775,23 @@ abstract class SymmetricKey
                     ';
         }
 
+        $code = <<<PHP
+            {$init_crypt}
+            if (\$_action === 'encrypt') {
+                {$encrypt}
+            } else {
+                {$decrypt}
+            }
+            PHP;
+        // binding the function to $this would keep the cipher in memory and make its clones use its IV
+        $code = str_replace('this->', 'self->', $code);
+
         // Before discrediting this, please read the following:
         // @see https://github.com/phpseclib/phpseclib/issues/1293
         // @see https://github.com/phpseclib/phpseclib/pull/1143
-        /** @var \Closure $func */
-        $func = eval(<<<PHP
-            return function (string \$_action, string \$_text): string
-            {
-                {$init_crypt}
-                if (\$_action === 'encrypt') {
-                    {$encrypt}
-                } else {
-                    {$decrypt}
-                }
-            };
-            PHP
-        );
+        $func = eval("return static function (string \$_action, string \$_text, self \$self): string { $code };");
 
-        return \Closure::bind($func, $this, static::class);
+        return \Closure::bind($func, null, static::class);
     }
 
     /**
