@@ -18,11 +18,15 @@ namespace phpseclib4\Math\BigInteger\Engines\BCMath\Reductions;
 use phpseclib4\Math\BigInteger\Engines\BCMath;
 use phpseclib4\Math\BigInteger\Engines\BCMath\Base;
 
+use function bcadd;
+use function bccomp;
 use function bcdiv;
+use function bcmod;
 use function bcmul;
 use function bcsub;
 use function str_repeat;
 use function strlen;
+use function substr;
 
 /**
  * PHP Barrett Modular Exponentiation Engine
@@ -41,8 +45,7 @@ abstract class EvalBarrett extends Base
     /**
      * Barrett Modular Reduction
      *
-     * This calls a dynamically generated loop unrolled function that's specific to a given modulo.
-     * Array lookups are avoided as are if statements testing for how many bits the host OS supports, etc.
+     * This calls a function that's specific to a given modulo.
      */
     protected static function reduce(string $n, string $m): string
     {
@@ -56,59 +59,42 @@ abstract class EvalBarrett extends Base
         $m_length = strlen($m);
 
         if ($m_length < 5) {
-            $code = 'return bcmod($n, \'' . $m . '\', 0);';
-            eval('$func = function ($n) { ' . $code . '};');
-            // @phpstan-ignore variable.undefined (The eval's only statement assigns $func; a parse error throws before this line.)
-            self::$custom_reduction = $func;
-            // @phpstan-ignore variable.undefined (The eval's only statement assigns $func; a parse error throws before this line.)
-            return $func;
+            return self::$custom_reduction = static fn (string $n): string => bcmod($n, $m, 0);
         }
-
-        $lhs = '1' . str_repeat('0', $m_length + ($m_length >> 1));
-        $u = bcdiv($lhs, $m, 0);
-        $m1 = bcsub($lhs, bcmul($u, $m, 0), 0);
 
         $cutoff = $m_length + ($m_length >> 1);
 
-        $m = "'$m'";
-        $u = "'$u'";
-        $m1 = "'$m1'";
+        $lhs = '1' . str_repeat('0', $cutoff);
+        $u = bcdiv($lhs, $m, 0);
+        $m1 = bcsub($lhs, bcmul($u, $m, 0), 0);
 
-        $code = '
-            if (strlen($n) > ' . (2 * $m_length) . ') {
-                return bcmod($n, ' . $m . ', 0);
+        return self::$custom_reduction = static function (string $n) use ($m, $m_length, $u, $m1, $cutoff): string {
+            if (strlen($n) > 2 * $m_length) {
+                return bcmod($n, $m, 0);
             }
 
-            $lsd = substr($n, -' . $cutoff . ');
-            $msd = substr($n, 0, -' . $cutoff . ');
+            $lsd = substr($n, -$cutoff);
+            $msd = substr($n, 0, -$cutoff);
 
-            $temp = bcmul($msd, ' . $m1 . ', 0);
+            $temp = bcmul($msd, $m1, 0);
             $n = bcadd($lsd, $temp, 0);
 
-            $temp = substr($n, 0, ' . (-$m_length + 1) . ');
-            $temp = bcmul($temp, ' . $u . ', 0);
-            $temp = substr($temp, 0, ' . (-($m_length >> 1) - 1) . ');
-            $temp = bcmul($temp, ' . $m . ', 0);
+            $temp = substr($n, 0, 1 - $m_length);
+            $temp = bcmul($temp, $u, 0);
+            $temp = substr($temp, 0, -($m_length >> 1) - 1);
+            $temp = bcmul($temp, $m, 0);
 
             $result = bcsub($n, $temp, 0);
 
-            if ($result[0] == \'-\') {
-                $temp = \'1' . str_repeat('0', $m_length + 1) . '\';
-                $result = bcadd($result, $temp, 0);
+            if ($result[0] === '-') {
+                $result = bcadd($result, '1' . str_repeat('0', $m_length + 1), 0);
             }
 
-            while (bccomp($result, ' . $m . ') >= 0) {
-                $result = bcsub($result, ' . $m . ', 0);
+            while (bccomp($result, $m) >= 0) {
+                $result = bcsub($result, $m, 0);
             }
 
-            return $result;';
-
-        eval('$func = function ($n) { ' . $code . '};');
-
-        // @phpstan-ignore variable.undefined (The eval's only statement assigns $func; a parse error throws before this line.)
-        self::$custom_reduction = $func;
-
-        // @phpstan-ignore variable.undefined (The eval's only statement assigns $func; a parse error throws before this line.)
-        return $func;
+            return $result;
+        };
     }
 }

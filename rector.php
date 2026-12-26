@@ -115,10 +115,6 @@ return RectorConfig::configure()
             __DIR__ . '/phpseclib/File/ASN1.php',
             __DIR__ . '/phpseclib/File/ASN1/Constructed.php',
         ],
-        // mixed quotes in eval() code
-        SimplifyQuoteEscapeRector::class => [
-            __DIR__ . '/phpseclib/Math/BigInteger/Engines/BCMath/Reductions/EvalBarrett.php',
-        ],
         // the casts keep the types for PHPStan
         RecastingRemovalRector::class => [
             __DIR__ . '/phpseclib/Crypt/Common/SymmetricKey.php',
