@@ -40,11 +40,10 @@ use phpseclib4\Math\BinaryField\Integer as BinaryInteger;
 use phpseclib4\Math\Common\FiniteField\Integer;
 use phpseclib4\Math\PrimeField\Integer as PrimeInteger;
 
-use function array_keys;
+use function array_intersect_key;
 use function array_pop;
 use function array_shift;
 use function chr;
-use function class_exists;
 use function count;
 use function function_exists;
 use function ltrim;
@@ -117,10 +116,7 @@ trait Common
             throw new UnexpectedValueException('No parameters are present');
         }
         if (isset($params['namedCurve'])) {
-            $curve = '\phpseclib4\Crypt\EC\Curves\\' . $params['namedCurve'];
-            if (!class_exists($curve)) {
-                throw new UnsupportedCurveException('Named Curve of ' . $params['namedCurve'] . ' is not supported');
-            }
+            $curve = EC::getCurveClass((string) $params['namedCurve']);
             return new $curve();
         }
         if (isset($params['implicitCurve'])) {
@@ -196,8 +192,7 @@ trait Common
     private static function identifyCurve(BaseCurve $curve): BaseCurve
     {
         $hash = sha1(self::encodeParameters($curve, false, ['namedCurve' => false]));
-        foreach (array_keys(Curves::OIDs) as $name) {
-            $class = '\phpseclib4\Crypt\EC\Curves\\' . $name;
+        foreach (array_intersect_key(EC::getCurveClasses(), Curves::OIDs) as $class) {
             if ((new \ReflectionClass($class))->isFinal()) {
                 continue;
             }

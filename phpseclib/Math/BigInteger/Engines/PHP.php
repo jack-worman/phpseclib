@@ -21,7 +21,7 @@ use phpseclib4\Exception\{
     DivisionByZeroException,
     InvalidArgumentException
 };
-use phpseclib4\Math\BigInteger\Engines\PHP\DefaultEngine;
+use phpseclib4\Math\BigInteger\Engines\PHP\{DefaultEngine, OpenSSL, Reductions};
 
 use function abs;
 use function array_fill;
@@ -117,6 +117,23 @@ abstract class PHP extends Engine
      * @var string|list<int>
      */
     protected string|array $value;
+
+    /**
+     * Modular Exponentiation Engines
+     *
+     * @see self::setModExpEngine()
+     * @var array<string, class-string>
+     */
+    public const MODEXP_ENGINES = [
+        'DefaultEngine' => DefaultEngine::class,
+        'OpenSSL' => OpenSSL::class,
+        'Reductions\Barrett' => Reductions\Barrett::class,
+        'Reductions\Classic' => Reductions\Classic::class,
+        'Reductions\EvalBarrett' => Reductions\EvalBarrett::class,
+        'Reductions\Montgomery' => Reductions\Montgomery::class,
+        'Reductions\MontgomeryMult' => Reductions\MontgomeryMult::class,
+        'Reductions\PowerOfTwo' => Reductions\PowerOfTwo::class
+    ];
 
     /**
      * @param int|string|\GMP $x integer Base-10 number or base-$base number if $base set.

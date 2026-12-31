@@ -28,6 +28,7 @@ namespace phpseclib4\Crypt;
 
 use phpseclib4\Crypt\Common\AsymmetricKey;
 use phpseclib4\Crypt\DH\{Parameters, PrivateKey, PublicKey};
+use phpseclib4\Crypt\DH\Formats\Keys;
 use phpseclib4\Exception\{
     BadConfigurationException,
     BadMethodCallException,
@@ -62,6 +63,19 @@ abstract class DH extends AsymmetricKey
      * @var string
      */
     public const ALGORITHM = 'DH';
+
+    /**
+     * Key Formats
+     *
+     * @see AsymmetricKey::loadPlugins()
+     * @var array<string, list<class-string>>
+     */
+    protected static array $formats = [
+        'Keys' => [
+            Keys\PKCS1::class,
+            Keys\PKCS8::class
+        ]
+    ];
 
     /**
      * DH prime
