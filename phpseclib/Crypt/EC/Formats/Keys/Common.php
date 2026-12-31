@@ -207,10 +207,7 @@ trait Common
             throw new \RuntimeException('No parameters are present');
         }
         if (isset($params['namedCurve'])) {
-            $curve = '\phpseclib3\Crypt\EC\Curves\\' . $params['namedCurve'];
-            if (!class_exists($curve)) {
-                throw new UnsupportedCurveException('Named Curve of ' . $params['namedCurve'] . ' is not supported');
-            }
+            $curve = EC::getCurveClass($params['namedCurve']);
             return new $curve();
         }
         if (isset($params['implicitCurve'])) {
@@ -284,8 +281,7 @@ trait Common
     private static function identifyCurve(BaseCurve $curve)
     {
         $hash = sha1(self::encodeParameters($curve, false, ['namedCurve' => false]));
-        foreach (self::$curveOIDs as $name => $oid) {
-            $class = '\phpseclib3\Crypt\EC\Curves\\' . $name;
+        foreach (array_intersect_key(EC::getCurveClasses(), self::$curveOIDs) as $class) {
             if ((new \ReflectionClass($class))->isFinal()) {
                 continue;
             }

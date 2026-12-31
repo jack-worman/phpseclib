@@ -40,6 +40,20 @@ class BCMath extends Engine
     const ENGINE_DIR = 'BCMath';
 
     /**
+     * Modular Exponentiation Engines
+     *
+     * @see self::setModExpEngine()
+     * @var array<string, class-string>
+     */
+    const MODEXP_ENGINES = [
+        'BuiltIn' => BCMath\BuiltIn::class,
+        'DefaultEngine' => BCMath\DefaultEngine::class,
+        'OpenSSL' => BCMath\OpenSSL::class,
+        'Reductions\Barrett' => BCMath\Reductions\Barrett::class,
+        'Reductions\EvalBarrett' => BCMath\Reductions\EvalBarrett::class
+    ];
+
+    /**
      * Test to see if bcmod() accepts 2 or 3 parameters
      */
     const BCMOD_THREE_PARAMS = PHP_VERSION_ID >= 72000;

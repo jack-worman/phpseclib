@@ -48,6 +48,19 @@ abstract class DH extends AsymmetricKey
     const ALGORITHM = 'DH';
 
     /**
+     * Key Formats
+     *
+     * @see AsymmetricKey::loadPlugins()
+     * @var array<string, list<class-string>>
+     */
+    protected static $formats = [
+        'Keys' => [
+            DH\Formats\Keys\PKCS1::class,
+            DH\Formats\Keys\PKCS8::class
+        ]
+    ];
+
+    /**
      * DH prime
      *
      * @var BigInteger
