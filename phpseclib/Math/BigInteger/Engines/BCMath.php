@@ -21,7 +21,7 @@ use phpseclib4\Exception\{
     DivisionByZeroException,
     InvalidArgumentException
 };
-use phpseclib4\Math\BigInteger\Engines\BCMath\DefaultEngine;
+use phpseclib4\Math\BigInteger\Engines\BCMath\{BuiltIn, DefaultEngine, OpenSSL, Reductions};
 
 use function abs;
 use function bcadd;
@@ -63,6 +63,20 @@ class BCMath extends Engine
      * @see parent::setModExpEngine
      */
     public const ENGINE_DIR = 'BCMath';
+
+    /**
+     * Modular Exponentiation Engines
+     *
+     * @see self::setModExpEngine()
+     * @var array<string, class-string>
+     */
+    public const MODEXP_ENGINES = [
+        'BuiltIn' => BuiltIn::class,
+        'DefaultEngine' => DefaultEngine::class,
+        'OpenSSL' => OpenSSL::class,
+        'Reductions\Barrett' => Reductions\Barrett::class,
+        'Reductions\EvalBarrett' => Reductions\EvalBarrett::class,
+    ];
 
     /**
      * Holds the BigInteger's value
