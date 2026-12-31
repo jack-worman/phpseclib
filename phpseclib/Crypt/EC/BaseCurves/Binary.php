@@ -35,6 +35,8 @@ use function pack;
  * Curves over y^2 + x*y = x^3 + a*x^2 + b
  *
  * @author  Jim Wigginton <terrafrost@php.net>
+ *
+ * @extends Base<BinaryField>
  */
 class Binary extends Base
 {
