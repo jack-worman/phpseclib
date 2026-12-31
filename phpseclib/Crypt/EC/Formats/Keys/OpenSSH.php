@@ -101,6 +101,9 @@ abstract class OpenSSH extends Progenitor
                 return $key;
             }
             [$curveName, $publicKey, $privateKey, $comment] = Strings::unpackSSH2('ssis', $paddedKey);
+            if ('ecdsa-sha2-' . $curveName != $type) {
+                throw new UnexpectedValueException('Key type ' . $type . ' does not match curve ' . $curveName);
+            }
             $curve = self::loadCurveByParam(['namedCurve' => $curveName]);
             $curve->rangeCheck($privateKey);
             return [
