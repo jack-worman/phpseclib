@@ -487,7 +487,6 @@ class BCMath extends Engine
      */
     public static function randomRangePrime(BCMath $min, BCMath $max): ?BCMath
     {
-        // @phpstan-ignore return.type (The shared Engine helper loses the BCMath bounds/candidate family; null is preserved.)
         return self::randomRangePrimeOuter($min, $max);
     }
 
@@ -502,7 +501,6 @@ class BCMath extends Engine
      */
     public static function randomRange(BCMath $min, BCMath $max): static
     {
-        // @phpstan-ignore argument.type (randomRangeHelper() returns a BCMath bound or a value derived from the bounds.)
         return self::toStatic(self::randomRangeHelper($min, $max));
     }
 

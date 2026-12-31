@@ -180,7 +180,6 @@ class PHP64 extends PHP
      */
     public function extendedGCD(PHP64 $n): array
     {
-        // @phpstan-ignore return.type (The shared helper clones PHP64 operands and creates its working values via late static binding.)
         return $this->extendedGCDHelper($n);
     }
 
@@ -275,7 +274,6 @@ class PHP64 extends PHP
      */
     public static function randomRangePrime(PHP64 $min, PHP64 $max): ?PHP64
     {
-        // @phpstan-ignore return.type (Both bounds and candidates stay in the PHP64 family; null means no prime was found.)
         return self::randomRangePrimeOuter($min, $max);
     }
 
@@ -290,7 +288,6 @@ class PHP64 extends PHP
      */
     public static function randomRange(PHP64 $min, PHP64 $max): PHP64
     {
-        // @phpstan-ignore return.type (The shared helper returns an input bound or constructs results using this PHP64 class.)
         return self::randomRangeHelper($min, $max);
     }
 
