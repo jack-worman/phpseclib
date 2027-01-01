@@ -181,7 +181,6 @@ class PHP32 extends PHP
      */
     public function extendedGCD(PHP32 $n): array
     {
-        // @phpstan-ignore return.type (The shared helper clones PHP32 operands and creates its working values via late static binding.)
         return $this->extendedGCDHelper($n);
     }
 
@@ -276,7 +275,6 @@ class PHP32 extends PHP
      */
     public static function randomRangePrime(PHP32 $min, PHP32 $max): ?PHP32
     {
-        // @phpstan-ignore return.type (Both bounds and candidates stay in the PHP32 family; null means no prime was found.)
         return self::randomRangePrimeOuter($min, $max);
     }
 
@@ -291,7 +289,6 @@ class PHP32 extends PHP
      */
     public static function randomRange(PHP32 $min, PHP32 $max): PHP32
     {
-        // @phpstan-ignore return.type (The shared helper returns an input bound or constructs results using this PHP32 class.)
         return self::randomRangeHelper($min, $max);
     }
 

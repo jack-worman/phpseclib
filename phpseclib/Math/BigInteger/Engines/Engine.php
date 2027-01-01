@@ -52,26 +52,26 @@ use function substr;
  *
  * @author  Jim Wigginton <terrafrost@php.net>
  *
- * @method Engine add(Engine $y)
- * @method Engine subtract(Engine $y)
- * @method Engine multiply(Engine $x)
- * @method array{Engine, Engine} divide(Engine $y)
- * @method ?Engine modInverse(Engine $n)
- * @method array{gcd: Engine, x: Engine, y: Engine} extendedGCD(Engine $n)
- * @method Engine gcd(Engine $n)
- * @method ?Engine modPow(Engine $e, Engine $n)
- * @method ?Engine powMod(Engine $e, Engine $n)
+ * @method static add(Engine $y)
+ * @method static subtract(Engine $y)
+ * @method static multiply(Engine $x)
+ * @method array{static, static} divide(Engine $y)
+ * @method ?static modInverse(Engine $n)
+ * @method array{gcd: static, x: static, y: static} extendedGCD(Engine $n)
+ * @method static gcd(Engine $n)
+ * @method ?static modPow(Engine $e, Engine $n)
+ * @method ?static powMod(Engine $e, Engine $n)
  * @method int compare(Engine $y)
  * @method bool equals(Engine $x)
- * @method Engine bitwise_and(Engine $x)
- * @method Engine bitwise_or(Engine $x)
- * @method Engine bitwise_xor(Engine $x)
+ * @method static bitwise_and(Engine $x)
+ * @method static bitwise_or(Engine $x)
+ * @method static bitwise_xor(Engine $x)
  * @method bool between(Engine $min, Engine $max)
- * @method Engine pow(Engine $n)
- * @method static Engine randomRange(Engine $min, Engine $max)
- * @method static ?Engine randomRangePrime(Engine $min, Engine $max)
- * @method static Engine min(Engine ...$nums)
- * @method static Engine max(Engine ...$nums)
+ * @method static pow(Engine $n)
+ * @method static static randomRange(Engine $min, Engine $max)
+ * @method static ?static randomRangePrime(Engine $min, Engine $max)
+ * @method static static min(Engine ...$nums)
+ * @method static static max(Engine ...$nums)
  * @method static int scan1divide(Engine $r)
  * @phpstan-consistent-constructor
  */
@@ -719,6 +719,11 @@ abstract class Engine implements \JsonSerializable, \Stringable
 
     /**
      * Performs some pre-processing for randomRangePrime
+     *
+     * @template T of Engine
+     * @param T $min
+     * @param T $max
+     * @return T|static|null
      */
     protected static function randomRangePrimeOuter(Engine $min, Engine $max): ?Engine
     {
@@ -751,6 +756,11 @@ abstract class Engine implements \JsonSerializable, \Stringable
      *
      * BigInteger::randomRange($min, $max)
      * BigInteger::randomRange($max, $min)
+     *
+     * @template T of Engine
+     * @param T $min
+     * @param T $max
+     * @return T|static
      */
     protected static function randomRangeHelper(Engine $min, Engine $max): Engine
     {
@@ -1098,7 +1108,9 @@ abstract class Engine implements \JsonSerializable, \Stringable
     /**
      * Calculates the greatest common divisor and Bezout's identity.
      *
-     * @return array{gcd: Engine, x: Engine, y: Engine}
+     * @template T of Engine
+     * @param T $n
+     * @return array{gcd: T|static, x: static, y: static}
      */
     protected function extendedGCDHelper(Engine $n): array
     {
@@ -1251,7 +1263,7 @@ abstract class Engine implements \JsonSerializable, \Stringable
 
     abstract public function abs(): Engine;
 
-    abstract public function negate(): Engine;
+    abstract public function negate(): static;
 
     abstract public function bitwise_leftShift(int $shift): Engine;
 
