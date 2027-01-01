@@ -194,11 +194,11 @@ class Stream
         }
 
         if (preg_match('/^{[a-z0-9]+}$/i', $host)) {
-            $host = SSH2::getConnectionByResourceId($host);
-            if (!$host instanceof SFTP) {
+            $sftp = SFTP::getInstanceByResourceId($host);
+            if ($sftp === null) {
                 return null;
             }
-            $this->sftp = $host;
+            $this->sftp = $sftp;
         } else {
             $context = $this->context !== null ?
                 stream_context_get_options($this->context) :
@@ -231,7 +231,8 @@ class Stream
             if (isset(self::$instances[$host][$port][$user][(string) $pass])) {
                 $this->sftp = self::$instances[$host][$port][$user][(string) $pass];
             } else {
-                $this->sftp = new SFTP($host, $port);
+                $ssh = new SSH2($host, $port);
+                $this->sftp = new SFTP($ssh);
                 $this->sftp->disableStatCache();
                 if (isset($this->notification) && is_callable($this->notification)) {
                     /* if !is_callable($this->notification) we could do this:
@@ -245,13 +246,13 @@ class Stream
                     */
                     call_user_func($this->notification, STREAM_NOTIFY_CONNECT, STREAM_NOTIFY_SEVERITY_INFO, '', 0, 0, 0);
                     call_user_func($this->notification, STREAM_NOTIFY_AUTH_REQUIRED, STREAM_NOTIFY_SEVERITY_INFO, '', 0, 0, 0);
-                    if (!$this->sftp->login($user, $pass)) {
+                    if (!$ssh->login($user, $pass)) {
                         call_user_func($this->notification, STREAM_NOTIFY_AUTH_RESULT, STREAM_NOTIFY_SEVERITY_ERR, 'Login Failure', SSH2MessageType::USERAUTH_FAILURE, 0, 0);
                         return null;
                     }
                     call_user_func($this->notification, STREAM_NOTIFY_AUTH_RESULT, STREAM_NOTIFY_SEVERITY_INFO, 'Login Success', SSH2MessageType::USERAUTH_SUCCESS, 0, 0);
                 } else {
-                    if (!$this->sftp->login($user, $pass)) {
+                    if (!$ssh->login($user, $pass)) {
                         return null;
                     }
                 }
@@ -504,7 +505,8 @@ class Stream
      */
     private function _stream_cast(int $cast_as)
     {
-        return is_resource($this->sftp->fsock) ? $this->sftp->fsock : false;
+        $fsock = $this->sftp->getSSH2()->fsock;
+        return is_resource($fsock) ? $fsock : false;
     }
 
     /**

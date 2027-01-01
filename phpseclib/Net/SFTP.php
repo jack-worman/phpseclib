@@ -14,11 +14,12 @@
  * <?php
  *    include 'vendor/autoload.php';
  *
- *    $sftp = new \phpseclib4\Net\SFTP('www.domain.tld');
- *    if (!$sftp->login('username', 'password')) {
+ *    $ssh = new \phpseclib4\Net\SSH2('www.domain.tld');
+ *    if (!$ssh->login('username', 'password')) {
  *        exit('Login Failed');
  *    }
  *
+ *    $sftp = new \phpseclib4\Net\SFTP($ssh);
  *    echo $sftp->pwd() . "\r\n";
  *    $sftp->put('filename.ext', 'hello, world!');
  *    print_r($sftp->nlist());
@@ -37,6 +38,7 @@ namespace phpseclib4\Net;
 
 use phpseclib4\Common\Functions\{Files, Strings};
 use phpseclib4\Exception\{
+    BadMethodCallException,
     ConnectionClosedException,
     FileSystemException,
     InvalidArgumentException,
@@ -57,8 +59,7 @@ use phpseclib4\Net\SFTP\{
     PacketType as SFTPPacketType,
     StatusCode
 };
-use phpseclib4\Net\SSH2\DisconnectReason;
-use phpseclib4\Net\SSH2\MessageType as SSH2MessageType;
+use phpseclib4\Net\SSH2\{Channel, DisconnectReason};
 
 use function array_diff;
 use function array_keys;
@@ -68,6 +69,7 @@ use function array_pop;
 use function array_shift;
 use function array_slice;
 use function array_unshift;
+use function bin2hex;
 use function count;
 use function defined;
 use function explode;
@@ -82,7 +84,6 @@ use function hrtime;
 use function implode;
 use function in_array;
 use function is_array;
-use function is_bool;
 use function is_file;
 use function is_null;
 use function is_object;
@@ -93,6 +94,7 @@ use function ord;
 use function pack;
 use function preg_match;
 use function preg_replace;
+use function random_bytes;
 use function rewind;
 use function round;
 use function stat;
@@ -116,18 +118,8 @@ use function unpack;
  *
  * @author Jim Wigginton <terrafrost@php.net>
  */
-class SFTP extends SSH2
+class SFTP implements \Stringable
 {
-    /**
-     * SFTP channel constant
-     *
-     * SSH2::exec() uses 0 and SSH2::read() / SSH2::write() use 1.
-     *
-     * @see SSH2::send_channel_packet()
-     * @see SSH2::get_channel_packet()
-     */
-    public const CHANNEL = 0x100;
-
     /**
      * Reads data from a local file.
      *
@@ -160,6 +152,30 @@ class SFTP extends SSH2
      * @see self::put()
      */
     public const RESUME_START = 8;
+
+    /**
+     * @var array<string, \WeakReference<SFTP>>
+     * @see self::getInstanceByResourceId()
+     */
+    private static array $instances = [];
+
+    private readonly string $resourceId;
+
+    /**
+     * The channel that SFTP runs on
+     *
+     * Each SFTP object has its own, so several of them can share a connection.
+     */
+    private readonly Channel $channel;
+
+    /**
+     * The socket of the connection that SFTP was last started on
+     *
+     * SFTP has to start over if $ssh has reconnected, which gives it a new socket.
+     *
+     * @var resource|closed-resource|null
+     */
+    private mixed $fsock = null;
 
     /**
      * The Request ID
@@ -266,7 +282,7 @@ class SFTP extends SSH2
     /**
      * Current log size
      *
-     * Should never exceed self::LOG_MAX_SIZE
+     * Should never exceed SSH2::LOG_MAX_SIZE
      */
     private ?int $log_size = null;
 
@@ -373,13 +389,13 @@ class SFTP extends SSH2
     private string $lastErrorResponse;
 
     /**
-     * Connects to an SFTP server
-     *
-     * @param string|resource $host
+     * SFTP starts on the first call that needs it, so $ssh doesn't have to be logged in yet
      */
-    public function __construct(mixed $host, int $port = 22, int $timeout = 10)
+    public function __construct(private readonly SSH2 $ssh)
     {
-        parent::__construct($host, $port, $timeout);
+        $this->channel = $ssh->createChannel();
+        $this->resourceId = '{' . bin2hex(random_bytes(16)) . '}';
+        self::$instances[$this->resourceId] = \WeakReference::create($this);
 
         $this->max_sftp_packet = 1 << 15;
 
@@ -392,13 +408,89 @@ class SFTP extends SSH2
     }
 
     /**
+     * Closes the channel but not the connection, which something else can be using
+     */
+    public function __destruct()
+    {
+        // @phpstan-ignore isset.property (A subclass or a mock can leave out the constructor.)
+        if (!isset($this->ssh)) {
+            return;
+        }
+        unset(self::$instances[$this->resourceId]);
+        try {
+            $this->channel->release();
+        } catch (\Exception) {
+        }
+    }
+
+    /**
+     * Prevents serialization
+     *
+     * The connection can't be serialized so a serialized SFTP would be of no use. Unserializing one could also make
+     * it a link in an object injection (POP) chain
+     *
+     * @return array<mixed>
+     */
+    public function __serialize(): array
+    {
+        throw new BadMethodCallException('SFTP objects cannot be serialized');
+    }
+
+    /**
+     * Prevents unserialization
+     *
+     * @param array<mixed> $data
+     */
+    public function __unserialize(array $data): void
+    {
+        throw new BadMethodCallException('SFTP objects cannot be unserialized');
+    }
+
+    /**
+     * Returns the connection that SFTP runs on
+     */
+    public function getSSH2(): SSH2
+    {
+        return $this->ssh;
+    }
+
+    /**
+     * Returns the id that stands for this object in sftp:// URLs
+     *
+     * @see SFTP\Stream
+     */
+    public function getResourceId(): string
+    {
+        return $this->resourceId;
+    }
+
+    public function __toString(): string
+    {
+        return $this->resourceId;
+    }
+
+    public static function getInstanceByResourceId(string $id): ?self
+    {
+        return (self::$instances[$id] ?? null)?->get();
+    }
+
+    private function check_connection(): void
+    {
+        if (!$this->ssh->isAuthenticated()) {
+            throw new InvalidStateException("Function should not be called before you've logged in");
+        }
+
+        if ($this->fsock !== $this->ssh->fsock) {
+            $this->reset_sftp();
+        }
+    }
+
+    /**
      * Check a few things before SFTP functions are called
      */
     private function precheck(): void
     {
-        if (!($this->bitmap & SSH2::MASK_LOGIN)) {
-            throw new InvalidStateException("Function should not be called before you've logged in");
-        }
+        $this->check_connection();
 
         if ($this->pwd === false) {
             $this->init_sftp_connection();
@@ -417,20 +509,13 @@ class SFTP extends SSH2
      */
     private function partial_init_sftp_connection(): void
     {
-        // like exec(), this gets the full timeout, whatever logging in or an earlier call used up
-        $this->curTimeout = $this->timeout ?: false;
-        $this->is_timeout = false;
+        $this->fsock = $this->ssh->fsock;
 
         try {
             $this->open_sftp_channel();
         } catch (TimeoutException $e) {
-            if (!isset($this->server_channels[self::CHANNEL])) {
-                // the server can still open the channel, so the next call waits for that instead of opening another one
-                $this->channel_status[self::CHANNEL] = SSH2MessageType::CHANNEL_OPEN;
-            } elseif ($this->channel_status[self::CHANNEL] != SSH2MessageType::CHANNEL_CLOSE) {
-                $this->reset_sftp();
-                $this->send_channel_close(self::CHANNEL);
-            }
+            $this->reset_sftp();
+            $this->channel->release();
             throw $e;
         }
     }
@@ -440,70 +525,14 @@ class SFTP extends SSH2
      */
     private function open_sftp_channel(): void
     {
-        // the channel already has a status if an earlier call timed out while starting SFTP
-        switch ($this->channel_status[self::CHANNEL] ?? null) {
-            case SSH2MessageType::CHANNEL_OPEN:
-                if (!isset($this->server_channels[self::CHANNEL])) {
-                    $this->get_channel_packet(self::CHANNEL, true);
-                    if (!isset($this->server_channels[self::CHANNEL])) {
-                        throw new TimeoutException('Timed out waiting for the server to open the channel');
-                    }
-                }
-                break;
-            case SSH2MessageType::CHANNEL_CLOSE:
-                // until the server closes the channel too, its late answers would be taken as answers for the new one
-                while (!is_bool($this->get_channel_packet(self::CHANNEL, true))) {
-                }
-                if ($this->isTimeout()) {
-                    throw new TimeoutException('Timed out waiting for the server to close the channel');
-                }
-                // no break
-            default:
-                unset($this->server_channels[self::CHANNEL]);
-                $this->open_channel(self::CHANNEL, true);
+        // from PuTTY's psftp.exe
+        $command = "test -x /usr/lib/sftp-server && exec /usr/lib/sftp-server\n" .
+            "test -x /usr/local/lib/sftp-server && exec /usr/local/lib/sftp-server\n" .
+            "exec sftp-server";
+        if (!$this->channel->openSubsystem('sftp', $command)) {
+            throw new UnexpectedValueException('Received failure message when trying to open SFTP channel');
         }
 
-        $packet = Strings::packSSH2(
-            'CNsbs',
-            SSH2MessageType::CHANNEL_REQUEST,
-            $this->server_channels[self::CHANNEL],
-            'subsystem',
-            true,
-            'sftp'
-        );
-        $this->send_binary_packet($packet);
-
-        $this->channel_status[self::CHANNEL] = SSH2MessageType::CHANNEL_REQUEST;
-
-        $response = $this->get_channel_packet(self::CHANNEL, true);
-        if ($response === false) {
-            // from PuTTY's psftp.exe
-            $command = "test -x /usr/lib/sftp-server && exec /usr/lib/sftp-server\n" .
-                "test -x /usr/local/lib/sftp-server && exec /usr/local/lib/sftp-server\n" .
-                "exec sftp-server";
-            // we don't do $this->exec($command, false) because exec() operates on a different channel and plus the SSH_MSG_CHANNEL_OPEN that exec() does
-            // is redundant
-            $packet = Strings::packSSH2(
-                'CNsCs',
-                SSH2MessageType::CHANNEL_REQUEST,
-                $this->server_channels[self::CHANNEL],
-                'exec',
-                1,
-                $command
-            );
-            $this->send_binary_packet($packet);
-
-            $this->channel_status[self::CHANNEL] = SSH2MessageType::CHANNEL_REQUEST;
-
-            $response = $this->get_channel_packet(self::CHANNEL, true);
-            if ($response === false) {
-                throw new UnexpectedValueException('Received failure message when trying to open SFTP channel');
-            }
-        } elseif ($response === true && $this->isTimeout()) {
-            throw new TimeoutException('Attempt to (re)connect timed out');
-        }
-
-        $this->channel_status[self::CHANNEL] = SSH2MessageType::CHANNEL_DATA;
         $this->send_sftp_packet(SFTPPacketType::INIT, "\0\0\0\3");
 
         $response = $this->get_sftp_packet_or_error([SFTPPacketType::VERSION]);
@@ -1684,7 +1713,7 @@ class SFTP extends SSH2
                    uint32      id
                    string      targetpath
                    string      linkpath */
-            $packet = str_starts_with($this->server_identifier, 'SSH-2.0-OpenSSH') ?
+            $packet = str_starts_with($this->ssh->getServerIdentification(), 'SSH-2.0-OpenSSH') ?
                 Strings::packSSH2('ss', $target, $link) :
                 Strings::packSSH2('ss', $link, $target);
         }
@@ -2169,7 +2198,7 @@ class SFTP extends SSH2
                             // @phpstan-ignore variable.undefined ($fclose_check is only true for a string $local_file, whose setup branch assigns $fp via Files::open, which throws on failure.)
                             fclose($fp);
                         }
-                        // @phpstan-ignore if.alwaysFalse (get_sftp_packet() throws instead of returning when the channel closes, so this reconnect never runs.)
+                        // get_sftp_packet() throws instead of returning when the channel closes, so this reconnect never runs
                         if ($this->channel_close) {
                             $this->partial_init = false;
                             $this->init_sftp_connection();
@@ -2849,7 +2878,7 @@ class SFTP extends SSH2
      * See '6. General Packet Format' of draft-ietf-secsh-filexfer-13 for more info.
      *
      * @see self::_get_sftp_packet()
-     * @see self::send_channel_packet()
+     * @see Channel::write()
      */
     private function send_sftp_packet(int $type, #[\SensitiveParameter] string $data, int $request_id = 1): void
     {
@@ -2865,8 +2894,7 @@ class SFTP extends SSH2
     {
         // in SSH2.php the timeout is cumulative per function call. eg. exec() will
         // timeout after 10s. but for SFTP.php it's cumulative per packet
-        $this->curTimeout = $this->timeout ?: false;
-        $this->is_timeout = false;
+        $this->channel->resetTimeout();
 
         $packets = '';
         foreach ($requests as $request_id => $data) {
@@ -2876,7 +2904,7 @@ class SFTP extends SSH2
         }
 
         $start = hrtime(true);
-        $this->send_channel_packet(self::CHANNEL, $packets);
+        $this->channel->write($packets);
         $stop = hrtime(true);
         $this->pending_replies += count($requests);
         if (defined('NET_SFTP_LOGGING')) {
@@ -2902,15 +2930,6 @@ class SFTP extends SSH2
     }
 
     /**
-     * Resets a connection for re-use
-     */
-    protected function reset_connection(): void
-    {
-        parent::reset_connection();
-        $this->reset_sftp();
-    }
-
-    /**
      * Receives SFTP Packets
      *
      * See '6. General Packet Format' of draft-ietf-secsh-filexfer-13 for more info.
@@ -2918,8 +2937,6 @@ class SFTP extends SSH2
      * Incidentally, the number of SSH_MSG_CHANNEL_DATA messages has no bearing on the number of SFTP packets present.
      * There can be one SSH_MSG_CHANNEL_DATA messages containing two SFTP packets or there can be two SSH_MSG_CHANNEL_DATA
      * messages containing one SFTP packet.
-     *
-     * By the time this function is called the channel_status is SSH2MessageType::CHANNEL_DATA.
      *
      * @see    self::_send_sftp_packet()
      */
@@ -2936,22 +2953,21 @@ class SFTP extends SSH2
 
         // in SSH2.php the timeout is cumulative per function call. eg. exec() will
         // timeout after 10s. but for SFTP.php it's cumulative per packet
-        $this->curTimeout = $this->timeout ?: false;
-        $this->is_timeout = false;
+        $this->channel->resetTimeout();
 
         $start = hrtime(true);
 
         // SFTP packet length, and the packet type, which decides how long the packet may be
         while (strlen($this->packet_buffer) < 5) {
-            $temp = $this->get_channel_packet(self::CHANNEL, true);
+            $temp = $this->channel->read();
             if ($temp === true) {
-                if (!isset($this->channel_status[self::CHANNEL]) || $this->channel_status[self::CHANNEL] === SSH2MessageType::CHANNEL_CLOSE) {
+                if (!$this->channel->isOpen()) {
                     $this->channel_close = true;
                     // the next channel starts SFTP from the beginning, with an SSH_FXP_INIT that has no request id
                     $this->reset_sftp();
                 }
                 $this->packet_type = -1;
-                if ($this->isTimeout()) {
+                if ($this->ssh->isTimeout()) {
                     throw new TimeoutException('Timed out waiting for SFTP packet response');
                 }
                 throw new UnexpectedSFTPPacketException('Error reading next SFTP packet');
@@ -2977,20 +2993,20 @@ class SFTP extends SSH2
         $max_length = ord($this->packet_buffer[4]) === SFTPPacketType::NAME ? 16 * 1024 * 1024 : 256 * 1024;
         if (!$this->allow_arbitrary_length_packets && $length > $max_length) {
             // the rest of the packet can't be skipped without reading it
-            $this->disconnect_helper(DisconnectReason::PROTOCOL_ERROR);
+            $this->channel->disconnect(DisconnectReason::PROTOCOL_ERROR);
             throw new UnexpectedValueException('Invalid Size');
         }
 
         // SFTP packet type and data payload
         while ($tempLength > 0) {
-            $temp = $this->get_channel_packet(self::CHANNEL, true);
+            $temp = $this->channel->read();
             if ($temp === true) {
-                if (!isset($this->channel_status[self::CHANNEL]) || $this->channel_status[self::CHANNEL] === SSH2MessageType::CHANNEL_CLOSE) {
+                if (!$this->channel->isOpen()) {
                     $this->channel_close = true;
                     $this->reset_sftp();
                 }
                 $this->packet_type = -1;
-                if ($this->isTimeout()) {
+                if ($this->ssh->isTimeout()) {
                     throw new TimeoutException('Timed out waiting for SFTP packet response');
                 }
                 throw new UnexpectedSFTPPacketException('Error reading next SFTP packet');
@@ -3021,7 +3037,7 @@ class SFTP extends SSH2
             $this->append_log($packet_type, $packet);
         }
 
-        if (isset($request_id) && $this->use_request_id && $packet_id != $request_id) {
+        if (isset($request_id, $packet_id) && $packet_id != $request_id) {
             // only replies to requests that are still outstanding can arrive before the one that's being waited for
             if ($this->pending_replies <= 0) {
                 $this->requestBuffer = [];
@@ -3047,7 +3063,7 @@ class SFTP extends SSH2
         if (!defined('NET_SFTP_LOGGING')) {
             throw new InvalidModeException('Logging is not enabled');
         }
-        $this->append_log_helper(
+        $this->ssh->append_log_helper(
             NET_SFTP_LOGGING,
             $message_number,
             $message,
@@ -3063,7 +3079,7 @@ class SFTP extends SSH2
     /**
      * Returns a log of the packets that have been sent and received.
      *
-     * Returns a string if PacketType::LOGGING == self::LOG_COMPLEX, an array if PacketType::LOGGING == self::LOG_SIMPLE and false if !defined('NET_SFTP_LOGGING')
+     * Returns a string if NET_SFTP_LOGGING == SSH2::LOG_COMPLEX, an array if NET_SFTP_LOGGING == SSH2::LOG_SIMPLE and false if !defined('NET_SFTP_LOGGING')
      *
      * @return list<string>|string|null
      */
@@ -3074,7 +3090,7 @@ class SFTP extends SSH2
         }
 
         return match (NET_SFTP_LOGGING) {
-            self::LOG_COMPLEX => $this->format_log($this->packet_log, $this->packet_type_log),
+            SSH2::LOG_COMPLEX => $this->ssh->format_log($this->packet_log, $this->packet_type_log),
             default => $this->packet_type_log
         };
     }
@@ -3098,9 +3114,7 @@ class SFTP extends SSH2
      */
     public function getSupportedVersions(): array
     {
-        if (!($this->bitmap & SSH2::MASK_LOGIN)) {
-            throw new InvalidStateException("Function should not be called before you've logged in");
-        }
+        $this->check_connection();
 
         if (!$this->partial_init) {
             $this->partial_init_sftp_connection();
@@ -3120,9 +3134,7 @@ class SFTP extends SSH2
      */
     public function getSupportedExtensions(): array
     {
-        if (!($this->bitmap & SSH2::MASK_LOGIN)) {
-            throw new InvalidStateException("Function should not be called before you've logged in");
-        }
+        $this->check_connection();
 
         if (!$this->partial_init) {
             $this->partial_init_sftp_connection();
@@ -3149,17 +3161,6 @@ class SFTP extends SSH2
     public function setPreferredVersion(int $version): void
     {
         $this->preferredVersion = $version;
-    }
-
-    /**
-     * Disconnect
-     *
-     * @return false
-     */
-    protected function disconnect_helper(int $reason): bool
-    {
-        $this->pwd = false;
-        return parent::disconnect_helper($reason);
     }
 
     public function enableDatePreservation(): void
@@ -3366,7 +3367,7 @@ class SFTP extends SSH2
     {
         $packet = $this->get_sftp_packet();
         if (count($packet_types) > 0 && !in_array($this->packet_type, $packet_types)) {
-            if ($this->is_timeout) {
+            if ($this->ssh->isTimeout()) {
                 throw new TimeoutException('SFTP packet timed out');
             }
             $expected = [];

@@ -82,6 +82,26 @@ final class SFTPStreamTest extends SFTPTestCase
         $this->assertEquals(['.', '..'], array_slice($dirs, 0, 2));
     }
 
+    public function testConnectionFromContext(): void
+    {
+        $context = stream_context_create([
+            'sftp' => [
+                'username' => $this->getEnv('SSH_USERNAME'),
+                'password' => $this->getEnv('SSH_PASSWORD'),
+            ],
+        ]);
+        $this->sftp->put('file.txt', 'hello world');
+        $url = sprintf('sftp://%s%s/file.txt', $this->getEnv('SSH_HOSTNAME'), $this->sftp->pwd());
+        $originalConnectionsCount = count(SSH2::getConnections());
+        try {
+            $this->assertSame('hello world', file_get_contents($url, false, $context));
+            $this->assertSame('hello world', file_get_contents($url, false, $context));
+            $this->assertCount($originalConnectionsCount + 1, SSH2::getConnections());
+        } finally {
+            Stream::$instances = [];
+        }
+    }
+
     #[Group('github1552')]
     public function testStreamSelect(): void
     {
