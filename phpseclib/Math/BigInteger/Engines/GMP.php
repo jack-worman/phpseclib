@@ -453,6 +453,10 @@ class GMP extends Engine
 
     /**
      * Performs some post-processing for randomRangePrime
+     *
+     * @param GMP $x
+     * @param GMP $min
+     * @param GMP $max
      */
     protected static function randomRangePrimeInner(Engine $x, Engine $min, Engine $max): ?GMP
     {
@@ -466,7 +470,6 @@ class GMP extends Engine
             $x = new self($x->value - 1);
         }
 
-        // @phpstan-ignore argument.type, argument.type (This GMP-specific recursive path receives and constructs only GMP-family candidates and bounds.)
         return self::randomRangePrime($min, $x);
     }
 
@@ -477,7 +480,6 @@ class GMP extends Engine
      */
     public static function randomRangePrime(GMP $min, GMP $max): ?GMP
     {
-        // @phpstan-ignore return.type (The shared Engine helper loses the GMP bounds/candidate family; null is preserved.)
         return self::randomRangePrimeOuter($min, $max);
     }
 
@@ -492,7 +494,6 @@ class GMP extends Engine
      */
     public static function randomRange(GMP $min, GMP $max): GMP
     {
-        // @phpstan-ignore return.type (The shared Engine helper loses the GMP bound/constructed-result family.)
         return self::randomRangeHelper($min, $max);
     }
 
@@ -607,7 +608,7 @@ class GMP extends Engine
     /**
      * Given $k, returns -$k
      */
-    public function negate(): GMP
+    public function negate(): static
     {
         $temp = clone $this;
         $temp->value = -$this->value;

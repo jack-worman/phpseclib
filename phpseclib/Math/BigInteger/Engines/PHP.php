@@ -57,12 +57,6 @@ use function substr;
  * Pure-PHP Engine.
  *
  * @author  Jim Wigginton <terrafrost@php.net>
- *
- * @method self add(self $y)
- * @method self subtract(self $y)
- * @method static multiply(self $x)
- * @method array{self, self} divide(self $y)
- * @method ?self modInverse(self $n)
  */
 abstract class PHP extends Engine
 {
@@ -1198,10 +1192,8 @@ abstract class PHP extends Engine
 
     /**
      * Given $k, returns -$k
-     *
-     * @return static
      */
-    public function negate(): PHP
+    public function negate(): static
     {
         $temp = clone $this;
         // zero has no sign: -0 would compare as less than 0 and be non-equal to it

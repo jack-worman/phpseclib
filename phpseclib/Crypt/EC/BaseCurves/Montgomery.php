@@ -40,6 +40,8 @@ use function strlen;
  * Curves over y^2 = x^3 + a*x + x
  *
  * @author  Jim Wigginton <terrafrost@php.net>
+ *
+ * @extends Base<PrimeField>
  */
 class Montgomery extends Base
 {

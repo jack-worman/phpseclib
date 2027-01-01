@@ -26,7 +26,8 @@ use function strlen;
 /**
  * @author  Jim Wigginton <terrafrost@php.net>
  *
- * @property BinaryField|PrimeField $factory
+ * @template TField of BinaryField|PrimeField = BinaryField|PrimeField
+ * @property TField $factory
  * @method array{0: BinaryInteger|PrimeInteger, 1?: BinaryInteger|PrimeInteger} getBasePoint()
  */
 abstract class Base
@@ -36,7 +37,7 @@ abstract class Base
     /**
      * Returns a random integer
      *
-     * @return BinaryInteger|PrimeInteger
+     * @return (TField is PrimeField ? PrimeInteger : BinaryInteger)
      */
     public function randomInteger(): Integer
     {
@@ -46,7 +47,7 @@ abstract class Base
     /**
      * Converts a BigInteger to a finite field Integer
      *
-     * @return BinaryInteger|PrimeInteger
+     * @return (TField is PrimeField ? PrimeInteger : BinaryInteger)
      */
     public function convertInteger(BigInteger $x): Integer
     {

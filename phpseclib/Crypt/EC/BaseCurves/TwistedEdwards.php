@@ -36,6 +36,8 @@ use phpseclib4\Math\PrimeField\Integer as PrimeInteger;
  * Curves over a*x^2 + y^2 = 1 + d*x^2*y^2
  *
  * @author  Jim Wigginton <terrafrost@php.net>
+ *
+ * @extends Base<PrimeField>
  */
 class TwistedEdwards extends Base
 {
