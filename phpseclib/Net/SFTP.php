@@ -108,6 +108,7 @@ use function strval;
 use function substr;
 use function time;
 use function touch;
+use function trim;
 use function uasort;
 use function unpack;
 
@@ -3041,7 +3042,13 @@ class SFTP extends SSH2
         if (defined('NET_SFTP_LOGGING')) {
             $this->append_log("$message ({$elapsed}s)", $data);
         }
-        $this->packet_logger?->debug($message, ['size' => strlen($data), 'elapsed' => $elapsed]);
+        if ($this->packet_logger !== null) {
+            $context = ['size' => strlen($data), 'elapsed' => $elapsed];
+            if ($this->packet_logger_contents) {
+                $context['contents'] = trim($this->format_log([$data], ['']));
+            }
+            $this->packet_logger->debug($message, $context);
+        }
     }
 
     /**

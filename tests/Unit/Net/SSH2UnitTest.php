@@ -1272,22 +1272,27 @@ final class SSH2UnitTest extends PhpseclibTestCase
         $this->assertSame(strlen($kexinit), $logger->records[4]['context']['size']);
     }
 
-    public function testLoggerDoesNotGetThePasswordLength(): void
+    public function testLoggerDoesNotGetThePassword(): void
     {
         $sizes = [];
+        $contents = [];
         foreach (['a', 'a much longer password'] as $password) {
             $logger = new RecordingLogger();
             $ssh = new SSH2('localhost');
             $ssh->setLogger($logger);
+            $ssh->enablePacketContentsLogging();
             $failure = Strings::packSSH2('CLb', MessageType::USERAUTH_FAILURE, ['password'], false);
             $server = $this->connectForLogin($ssh, [$failure, pack('C', MessageType::USERAUTH_SUCCESS)]);
             $this->assertTrue($ssh->login('user', $password));
             fclose($server);
 
             $sizes[] = array_column(array_column($logger->records, 'context'), 'size');
+            $contents[] = array_column(array_column($logger->records, 'context'), 'contents');
         }
 
         $this->assertNotEmpty($sizes[0]);
         $this->assertSame($sizes[0], $sizes[1]);
+        $this->assertNotEmpty($contents[0]);
+        $this->assertSame($contents[0], $contents[1]);
     }
 }

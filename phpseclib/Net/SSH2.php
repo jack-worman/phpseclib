@@ -708,6 +708,11 @@ class SSH2 implements \Stringable
     protected ?LoggerInterface $packet_logger = null;
 
     /**
+     * @see self::enablePacketContentsLogging()
+     */
+    protected bool $packet_logger_contents = false;
+
+    /**
      * Bytes the other party can send before it must wait for the window to be adjusted (0x7FFFFFFF = 2GB)
      *
      * @see self::send_channel_packet()
@@ -4415,7 +4420,14 @@ class SSH2 implements \Stringable
         if (defined('NET_SSH2_LOGGING')) {
             $this->append_log("$message (since last: $since_last, network: {$elapsed}s)", $payload);
         }
-        $this->packet_logger?->debug($message, ['size' => strlen($payload), 'since_last' => $since_last, 'elapsed' => $elapsed]);
+        if ($this->packet_logger !== null) {
+            $context = ['size' => strlen($payload), 'since_last' => $since_last, 'elapsed' => $elapsed];
+            if ($this->packet_logger_contents) {
+                // like NET_SSH2_LOGGING, this leaves out the byte with the message type
+                $context['contents'] = trim($this->format_log([substr($payload, 1)], ['']));
+            }
+            $this->packet_logger->debug($message, $context);
+        }
     }
 
     /**
@@ -4656,12 +4668,35 @@ class SSH2 implements \Stringable
     /**
      * Sets a PSR-3 logger that gets a debug record for every packet that's sent or received
      *
-     * The records have the type and size of a packet and how long it took, in seconds, but not its contents, since those
-     * can include passwords and files. This works with or without NET_SSH2_LOGGING and NET_SFTP_LOGGING.
+     * The records have the type and size of a packet and how long it took, in seconds. This works with or without
+     * NET_SSH2_LOGGING and NET_SFTP_LOGGING.
+     *
+     * @see self::enablePacketContentsLogging()
      */
     public function setLogger(LoggerInterface $logger): void
     {
         $this->packet_logger = $logger;
+    }
+
+    /**
+     * Adds a hex dump of each packet to the records that the logger gets
+     *
+     * The password that's passed to login() is left out, but anything else that's sent or received isn't, including files
+     * and passwords that are typed into a shell.
+     *
+     * @see self::setLogger()
+     */
+    public function enablePacketContentsLogging(): void
+    {
+        $this->packet_logger_contents = true;
+    }
+
+    /**
+     * Keeps the contents of packets out of the records that the logger gets
+     */
+    public function disablePacketContentsLogging(): void
+    {
+        $this->packet_logger_contents = false;
     }
 
     /**
