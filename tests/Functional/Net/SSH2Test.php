@@ -238,12 +238,13 @@ final class SSH2Test extends PhpseclibFunctionalTestCase
 
     public function testKeyReexchange(): void
     {
-        $sftp = new SFTP($this->getEnv('SSH_HOSTNAME'), (int) $this->getEnv('SSH_KBDINT_PORT'));
+        $ssh = new SSH2($this->getEnv('SSH_HOSTNAME'), (int) $this->getEnv('SSH_KBDINT_PORT'));
         $username = $this->getEnv('SSH_USERNAME');
         $password = $this->getEnv('SSH_PASSWORD');
-        $sftp->login($username, $password);
+        $ssh->login($username, $password);
+        $sftp = new SFTP($ssh);
         $sftp->put('test.txt', str_repeat('x', 1024 * 10));
-        $this->assertGreaterThan(1, $sftp->getKEXCount());
+        $this->assertGreaterThan(1, $ssh->getKEXCount());
     }
 
     #[Depends('testExecWithMethodCallback')]

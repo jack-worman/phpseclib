@@ -10,9 +10,13 @@ declare(strict_types=1);
 
 namespace phpseclib4\Tests\Unit\Net;
 
+use phpseclib4\Exception\BadMethodCallException;
 use phpseclib4\Exception\InvalidArgumentException;
 use phpseclib4\Net\SCP;
+use phpseclib4\Net\SSH2;
 use phpseclib4\Tests\PhpseclibTestCase;
+
+use function unserialize;
 
 final class SCPUnitTest extends PhpseclibTestCase
 {
@@ -23,7 +27,7 @@ final class SCPUnitTest extends PhpseclibTestCase
      */
     private static function createSCP(array &$commands): SCP
     {
-        return new class ('localhost', $commands) extends SCP {
+        return new SCP(new class ('localhost', $commands) extends SSH2 {
             /** @var list<string> */
             private array $commands;
 
@@ -37,12 +41,12 @@ final class SCPUnitTest extends PhpseclibTestCase
                 $this->bitmap = self::MASK_CONNECTED | self::MASK_LOGIN;
             }
 
-            protected function initExec(string $command): void
+            public function initExec(string $command): void
             {
                 $this->commands[] = $command;
                 throw new \LogicException('stopped before running the command');
             }
-        };
+        });
     }
 
     public function testRemotePathsAreQuotedForAPOSIXShell(): void
@@ -81,5 +85,11 @@ final class SCPUnitTest extends PhpseclibTestCase
         } catch (InvalidArgumentException) {
         }
         $this->assertSame([], $commands);
+    }
+
+    public function testUnserializingIsRefused(): void
+    {
+        $this->expectException(BadMethodCallException::class);
+        unserialize('O:18:"phpseclib4\Net\SCP":0:{}');
     }
 }

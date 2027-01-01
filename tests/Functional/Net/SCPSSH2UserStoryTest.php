@@ -14,6 +14,7 @@ use PHPUnit\Framework\Attributes\Depends;
 use PHPUnit\Framework\Attributes\Group;
 use phpseclib4\Exception\FileSystemException;
 use phpseclib4\Net\SCP;
+use phpseclib4\Net\SSH2;
 use phpseclib4\Tests\PhpseclibFunctionalTestCase;
 
 use function bin2hex;
@@ -33,6 +34,7 @@ final class SCPSSH2UserStoryTest extends PhpseclibFunctionalTestCase
     private static string $remoteFile;
     private static string $exampleData;
     private static int $exampleDataLength;
+    private static ?SSH2 $ssh = null;
 
     public static function setUpBeforeClass(): void
     {
@@ -42,16 +44,22 @@ final class SCPSSH2UserStoryTest extends PhpseclibFunctionalTestCase
         self::$exampleDataLength = 10000;
     }
 
+    public static function tearDownAfterClass(): void
+    {
+        self::$ssh = null;
+        parent::tearDownAfterClass();
+    }
+
     public function testConstructor(): SCP
     {
-        $scp = new SCP($this->getEnv('SSH_HOSTNAME'));
+        self::$ssh = new SSH2($this->getEnv('SSH_HOSTNAME'));
         $this->assertTrue(
-            $scp->login(
+            self::$ssh->login(
                 $this->getEnv('SSH_USERNAME'),
                 $this->getEnv('SSH_PASSWORD')
             )
         );
-        return $scp;
+        return new SCP(self::$ssh);
     }
 
     #[Depends('testConstructor')]
@@ -107,7 +115,7 @@ final class SCPSSH2UserStoryTest extends PhpseclibFunctionalTestCase
     #[Group('github873')]
     public function testGetBadFilePutGet(SCP $scp): SCP
     {
-        $scp->exec('rm ' . self::$remoteFile);
+        self::$ssh->exec('rm ' . self::$remoteFile);
         try {
             $scp->get(self::$remoteFile);
             self::fail('Failed asserting that get() on a non-existent file failed');

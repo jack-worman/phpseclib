@@ -15,8 +15,6 @@ use phpseclib4\Net\SFTP\Stream;
 use phpseclib4\Net\SSH2;
 use phpseclib4\Tests\PhpseclibTestCase;
 
-use function bin2hex;
-use function random_bytes;
 use function stream_context_create;
 use function stream_get_wrappers;
 use function stream_wrapper_unregister;
@@ -77,29 +75,17 @@ final class SFTPStreamUnitTest extends PhpseclibTestCase
 
     public function testParsePathRejectsNonSftpConnectionResource(): void
     {
-        $ssh2 = new class extends SSH2 {
-            public function __construct()
+        $ssh = new SSH2('localhost');
+        $sftp = new SFTP($ssh);
+        $stream = new class extends Stream {
+            public function parsePath(string $path): ?string
             {
+                return $this->parse_path($path);
             }
         };
-        $connections = new \ReflectionProperty(SSH2::class, 'connections');
-        $previous = $connections->isInitialized() ? $connections->getValue() : [];
-        $id = '{' . bin2hex(random_bytes(16)) . '}';
-        (new \ReflectionProperty(SSH2::class, 'resourceId'))->setValue($ssh2, $id);
-        $connections->setValue(null, [$id => \WeakReference::create($ssh2)]);
 
-        try {
-            $stream = new class extends Stream {
-                public function parsePath(string $path): ?string
-                {
-                    return $this->parse_path($path);
-                }
-            };
-
-            $this->assertNull($stream->parsePath("sftp://$id/file"));
-        } finally {
-            $connections->setValue(null, $previous);
-        }
+        $this->assertSame('/file', $stream->parsePath("sftp://$sftp/file"));
+        $this->assertNull($stream->parsePath("sftp://$ssh/file"));
     }
 
     private function assertMetadataBehavior(

@@ -16,6 +16,7 @@ use phpseclib4\Exception\FileSystemException;
 use phpseclib4\Net\SFTP;
 use phpseclib4\Net\SFTP\FileType;
 use phpseclib4\Net\SFTP\StatusCode;
+use phpseclib4\Net\SSH2;
 use phpseclib4\Tests\PhpseclibFunctionalTestCase;
 
 use function bin2hex;
@@ -44,6 +45,7 @@ final class SFTPUserStoryTest extends PhpseclibFunctionalTestCase
     private static string $exampleData;
     private static int $exampleDataLength;
     private static string $buffer;
+    private static ?SSH2 $ssh = null;
 
     public static function setUpBeforeClass(): void
     {
@@ -55,9 +57,16 @@ final class SFTPUserStoryTest extends PhpseclibFunctionalTestCase
         self::$exampleDataLength = 10000;
     }
 
+    public static function tearDownAfterClass(): void
+    {
+        self::$ssh = null;
+        parent::tearDownAfterClass();
+    }
+
     public function testConstructor(): SFTP
     {
-        $sftp = new SFTP($this->getEnv('SSH_HOSTNAME'));
+        self::$ssh = new SSH2($this->getEnv('SSH_HOSTNAME'));
+        $sftp = new SFTP(self::$ssh);
 
         // @phpstan-ignore method.alreadyNarrowedType (Preserve the SFTP constructor test assertion.)
         $this->assertIsObject(
@@ -74,7 +83,7 @@ final class SFTPUserStoryTest extends PhpseclibFunctionalTestCase
         $username = $this->getEnv('SSH_USERNAME');
         $password = $this->getEnv('SSH_PASSWORD');
         $this->assertTrue(
-            $sftp->login($username, $password),
+            self::$ssh->login($username, $password),
             'SSH2/SFTP login using password failed.'
         );
 
@@ -262,11 +271,12 @@ final class SFTPUserStoryTest extends PhpseclibFunctionalTestCase
 
     public function testRecursiveChmod(): void
     {
-        $sftp = new SFTP($this->getEnv('SSH_HOSTNAME'));
-        $this->assertTrue($sftp->login(
+        $ssh = new SSH2($this->getEnv('SSH_HOSTNAME'));
+        $this->assertTrue($ssh->login(
             $this->getEnv('SSH_USERNAME'),
             $this->getEnv('SSH_PASSWORD')
         ));
+        $sftp = new SFTP($ssh);
 
         $root = 'recursive-chmod-' . bin2hex(random_bytes(5));
         $sftp->mkdir($root, 0700);
@@ -727,8 +737,8 @@ final class SFTPUserStoryTest extends PhpseclibFunctionalTestCase
     #[Group('github999')]
     public function testExecNlist(SFTP $sftp): SFTP
     {
-        $sftp->enablePTY();
-        $sftp->exec('ping -c 1 127.0.0.1');
+        self::$ssh->enablePTY();
+        self::$ssh->exec('ping -c 1 127.0.0.1');
         // the server has sent all of the exec channel's packets by then, so nlist() has to read past them
         sleep(1);
         $this->assertContains('offset.txt', $sftp->nlist());
@@ -958,24 +968,25 @@ final class SFTPUserStoryTest extends PhpseclibFunctionalTestCase
     public function testReplyAfterTimeout(): void
     {
         // a connection of its own, since testExecNlist leaves a PTY exec open, which makes exec() fail
-        $sftp = new SFTP($this->getEnv('SSH_HOSTNAME'));
-        $this->assertTrue($sftp->login($this->getEnv('SSH_USERNAME'), $this->getEnv('SSH_PASSWORD')));
+        $ssh = new SSH2($this->getEnv('SSH_HOSTNAME'));
+        $this->assertTrue($ssh->login($this->getEnv('SSH_USERNAME'), $this->getEnv('SSH_PASSWORD')));
 
+        $sftp = new SFTP($ssh);
         $sftp->disableStatCache();
         $sftp->put('timeout.txt', 'aa');
         $fifo = $sftp->pwd() . '/timeout.fifo';
-        $sftp->exec('mkfifo ' . escapeshellarg($fifo));
+        $ssh->exec('mkfifo ' . escapeshellarg($fifo));
 
         // the server doesn't reply to opening a fifo until something opens it for writing too
-        $sftp->setTimeout(1);
+        $ssh->setTimeout(1);
         try {
             $sftp->get($fifo);
         } catch (\RuntimeException) {
         }
-        $this->assertTrue($sftp->isTimeout());
+        $this->assertTrue($ssh->isTimeout());
 
-        $sftp->setTimeout(10);
-        $sftp->exec('echo > ' . escapeshellarg($fifo));
+        $ssh->setTimeout(10);
+        $ssh->exec('echo > ' . escapeshellarg($fifo));
         $this->assertSame(
             2,
             $sftp->filesize('timeout.txt'),

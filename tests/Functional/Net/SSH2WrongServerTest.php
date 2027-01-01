@@ -5,17 +5,17 @@ declare(strict_types=1);
 namespace phpseclib4\Tests\Functional\Net;
 
 use phpseclib4\Exception\ServiceUnavailableException;
-use phpseclib4\Net\SFTP;
+use phpseclib4\Net\SSH2;
 use PHPUnit\Framework\TestCase;
 
 use function substr;
 
-final class SFTPWrongServerTest extends TestCase
+final class SSH2WrongServerTest extends TestCase
 {
     public function testLoginToInvalidServer(): void
     {
         try {
-            (new SFTP('dummy-server'))->login('username', 'password');
+            (new SSH2('dummy-server'))->login('username', 'password');
             self::fail('The connection to the non-existent server must not succeed.');
         } catch (ServiceUnavailableException $e) {
             // getaddrinfo message seems not to return stable text

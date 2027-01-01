@@ -1045,6 +1045,13 @@ class SSH2 implements \Stringable
     private int $channelCount = 0;
 
     /**
+     * The ids below this one are left to the CHANNEL_* constants
+     *
+     * @see self::allocate_channel()
+     */
+    private int $next_channel = 0x100;
+
+    /**
      * Does the server support multiple channels? If not then error out
      * when multiple channels are attempted to be opened
      */
@@ -2696,7 +2703,12 @@ class SSH2 implements \Stringable
         return $this->stdErrorLog;
     }
 
-    protected function initExec(string $command): void
+    /**
+     * Starts a command on self::CHANNEL_EXEC without reading its output
+     *
+     * @internal
+     */
+    public function initExec(string $command): void
     {
         $this->curTimeout = $this->timeout ?: false;
         $this->is_timeout = false;
@@ -2857,6 +2869,97 @@ class SSH2 implements \Stringable
     }
 
     /**
+     * Returns a channel id that nothing else uses
+     *
+     * @internal
+     */
+    public function allocate_channel(): int
+    {
+        return $this->next_channel++;
+    }
+
+    /**
+     * Opens a channel and starts a subsystem on it, or runs $command on it if the server refuses the subsystem
+     *
+     * After a TimeoutException this can be called again for the same channel.
+     *
+     * @return bool false if the server refuses $command too
+     * @internal
+     */
+    public function open_subsystem_channel(int $channel, string $subsystem, string $command): bool
+    {
+        $this->reset_timeout();
+
+        // the channel already has a status if an earlier call timed out
+        switch ($this->channel_status[$channel] ?? null) {
+            case MessageType::CHANNEL_OPEN:
+                if (!isset($this->server_channels[$channel])) {
+                    $this->get_channel_packet($channel, true);
+                    if (!isset($this->server_channels[$channel])) {
+                        throw new TimeoutException('Timed out waiting for the server to open the channel');
+                    }
+                }
+                break;
+            case MessageType::CHANNEL_CLOSE:
+                // until the server closes the channel too, its late answers would be taken as answers for the new one
+                while (!is_bool($this->get_channel_packet($channel, true))) {
+                }
+                if ($this->isTimeout()) {
+                    throw new TimeoutException('Timed out waiting for the server to close the channel');
+                }
+                // no break
+            default:
+                unset($this->server_channels[$channel]);
+                try {
+                    $this->open_channel($channel, true);
+                } catch (TimeoutException $e) {
+                    // the server can still open the channel, so the next call waits for that instead of opening another one
+                    $this->channel_status[$channel] = MessageType::CHANNEL_OPEN;
+                    throw $e;
+                }
+        }
+
+        $packet = Strings::packSSH2(
+            'CNsbs',
+            MessageType::CHANNEL_REQUEST,
+            $this->server_channels[$channel],
+            'subsystem',
+            true,
+            $subsystem
+        );
+        $this->send_binary_packet($packet);
+
+        $this->channel_status[$channel] = MessageType::CHANNEL_REQUEST;
+
+        $response = $this->get_channel_packet($channel, true);
+        if ($response === false) {
+            // exec() would run the command on a channel of its own
+            $packet = Strings::packSSH2(
+                'CNsCs',
+                MessageType::CHANNEL_REQUEST,
+                $this->server_channels[$channel],
+                'exec',
+                1,
+                $command
+            );
+            $this->send_binary_packet($packet);
+
+            $this->channel_status[$channel] = MessageType::CHANNEL_REQUEST;
+
+            $response = $this->get_channel_packet($channel, true);
+            if ($response === false) {
+                return false;
+            }
+        } elseif ($response === true && $this->isTimeout()) {
+            throw new TimeoutException('Attempt to (re)connect timed out');
+        }
+
+        $this->channel_status[$channel] = MessageType::CHANNEL_DATA;
+
+        return true;
+    }
+
+    /**
      * Creates an interactive shell
      *
      * Returns bool(true) if the shell was opened.
@@ -2937,8 +3040,10 @@ class SSH2 implements \Stringable
 
     /**
      * Indicates the DATA status on the given channel
+     *
+     * @internal
      */
-    private function is_channel_status_data(int $channel): bool
+    public function is_channel_status_data(int $channel): bool
     {
         return isset($this->channel_status[$channel]) && $this->channel_status[$channel] == MessageType::CHANNEL_DATA;
     }
@@ -3182,6 +3287,17 @@ class SSH2 implements \Stringable
     public function isTimeout(): bool
     {
         return $this->is_timeout;
+    }
+
+    /**
+     * Gives the next packets the full timeout, whatever logging in or an earlier call used up
+     *
+     * @internal
+     */
+    public function reset_timeout(): void
+    {
+        $this->curTimeout = $this->timeout ?: false;
+        $this->is_timeout = false;
     }
 
     public function disconnect(): void
@@ -3989,8 +4105,9 @@ class SSH2 implements \Stringable
      *        on other channels is buffered. The respective negative value of a channel is
      *        also supported for the case that the caller is awaiting adjustment of the data
      *        window, and where data received on that respective channel is also buffered.
+     * @internal
      */
-    protected function get_channel_packet(int $client_channel, bool $skip_extended = false): string|bool
+    public function get_channel_packet(int $client_channel, bool $skip_extended = false): string|bool
     {
         // get_channel_packet_helper() returns null when it has to start over, which it does after certain packets. if it
         // were to call itself instead the call stack would grow with every one of them and a server could make PHP run
@@ -4440,8 +4557,9 @@ class SSH2 implements \Stringable
      * @param list<string> $message_number_log
      * @param list<string> $message_log
      * @param resource|false|closed-resource|null &$realtime_log_file
+     * @internal
      */
-    protected function append_log_helper(int $constant, string $message_number, string $message, array &$message_number_log, array &$message_log, ?int &$log_size, mixed &$realtime_log_file, ?bool &$realtime_log_wrap, ?int &$realtime_log_size): void
+    public function append_log_helper(int $constant, string $message_number, string $message, array &$message_number_log, array &$message_log, ?int &$log_size, mixed &$realtime_log_file, ?bool &$realtime_log_wrap, ?int &$realtime_log_size): void
     {
         // remove the byte identifying the message type from all but the first two messages (ie. the identification strings)
         if (!in_array(substr($message_number, 0, 4), ['<- (', '-> ('], true) && strlen($message_number) > 2 && substr($message_number, 3, 8) !== 'SSH_FXP_') {
@@ -4523,8 +4641,10 @@ class SSH2 implements \Stringable
      * Sends channel data
      *
      * Spans multiple SSH_MSG_CHANNEL_DATAs if appropriate
+     *
+     * @internal
      */
-    protected function send_channel_packet(
+    public function send_channel_packet(
         int $client_channel,
         #[\SensitiveParameter] string $data
     ): void {
@@ -4572,13 +4692,25 @@ class SSH2 implements \Stringable
     }
 
     /**
+     * The most data that one SSH_MSG_CHANNEL_DATA can hold on the given channel
+     *
+     * @internal
+     */
+    public function get_channel_packet_size(int $channel): int
+    {
+        return $this->packet_size_client_to_server[$channel];
+    }
+
+    /**
      * Closes and flushes a channel
      *
      * SSH2 doesn't properly close most channels.  For exec() channels are normally closed by the server
-     * and for SFTP channels are presumably closed when the client disconnects.  This functions is intended
+     * and for SFTP channels are closed by release_channel().  This functions is intended
      * for SCP more than anything.
+     *
+     * @internal
      */
-    protected function close_channel(int $client_channel): void
+    public function close_channel(int $client_channel): void
     {
         $this->send_channel_close($client_channel);
 
@@ -4608,6 +4740,22 @@ class SSH2 implements \Stringable
     }
 
     /**
+     * Closes a channel, if it's open, without waiting for the server to close it too
+     *
+     * @internal
+     */
+    public function release_channel(int $channel): void
+    {
+        if (
+            isset($this->channel_status[$channel], $this->server_channels[$channel]) &&
+            $this->channel_status[$channel] !== MessageType::CHANNEL_CLOSE
+        ) {
+            $this->send_channel_close($channel);
+        }
+        unset($this->channel_buffers[$channel]);
+    }
+
+    /**
      * Maintains execution state bitmap in response to channel closure
      */
     private function close_channel_bitmap(int $client_channel): void
@@ -4625,8 +4773,9 @@ class SSH2 implements \Stringable
      * Disconnect
      *
      * @return false
+     * @internal
      */
-    protected function disconnect_helper(int $reason): bool
+    public function disconnect_helper(int $reason): bool
     {
         if ($this->bitmap & self::MASK_DISCONNECT) {
             // Disregard subsequent disconnect requests
@@ -4675,8 +4824,9 @@ class SSH2 implements \Stringable
      *
      * @param list<string> $message_log
      * @param list<string> $message_number_log
+     * @internal
      */
-    protected function format_log(array $message_log, array $message_number_log): string
+    public function format_log(array $message_log, array $message_number_log): string
     {
         $output = '';
         for ($i = 0; $i < count($message_log); $i++) {
