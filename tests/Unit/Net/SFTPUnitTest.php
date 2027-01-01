@@ -21,6 +21,7 @@ use phpseclib4\Net\SSH2;
 use phpseclib4\Net\SSH2\MessageType;
 use phpseclib4\Tests\PhpseclibTestCase;
 
+use function array_column;
 use function array_fill;
 use function array_keys;
 use function array_merge;
@@ -1197,6 +1198,29 @@ final class SFTPUnitTest extends PhpseclibTestCase
         $this->assertSame('debug', $data['level']);
         $this->assertSame(['size', 'elapsed'], array_keys($data['context']));
         $this->assertSame(strlen(Strings::packSSH2('s', 'file contents')), $data['context']['size']);
+    }
+
+    public function testLoggerWithPacketContents(): void
+    {
+        $sftp = self::createFileSFTP('file contents');
+        $logger = new RecordingLogger();
+        $sftp->setLogger($logger);
+        $sftp->enablePacketContentsLogging();
+        $sftp->get('file.txt');
+
+        $data = $logger->records[(int) array_search('<- SSH_FXP_DATA', $logger->getMessages(), true)];
+        $this->assertSame(
+            "00000000  00:00:00:0d:66:69:6c:65:20:63:6f:6e:74:65:6e:74  ....file content\r\n" .
+            '00000010  73                                               s',
+            $data['context']['contents']
+        );
+
+        $logger = new RecordingLogger();
+        $sftp->setLogger($logger);
+        $sftp->disablePacketContentsLogging();
+        $sftp->get('file.txt');
+        $this->assertNotEmpty($logger->records);
+        $this->assertSame([], array_column(array_column($logger->records, 'context'), 'contents'));
     }
 
     public function testLoggerWithUnknownPacketType(): void
