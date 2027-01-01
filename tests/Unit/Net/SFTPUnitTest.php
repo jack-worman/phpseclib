@@ -285,7 +285,7 @@ final class SFTPUnitTest extends PhpseclibTestCase
         self::requireInternals(SFTP::class);
 
         $ssh = new class ('localhost') extends SSH2 {
-            public function get_channel_packet(int $client_channel, bool $skip_extended = false): string|bool
+            protected function get_channel_packet(int $client_channel, bool $skip_extended = false): string|bool
             {
                 // the tests wait for this to time out, so don't let them wait long
                 $this->curTimeout = min($this->curTimeout, 0.1);
@@ -430,7 +430,7 @@ final class SFTPUnitTest extends PhpseclibTestCase
                 parent::__construct('localhost');
             }
 
-            public function send_channel_packet(int $client_channel, string $data): void
+            protected function send_channel_packet(int $client_channel, string $data): void
             {
                 // with request ids, an SFTP packet is its length, its type, its request id and its payload
                 switch (ord($data[4])) {
@@ -451,7 +451,7 @@ final class SFTPUnitTest extends PhpseclibTestCase
                 }
             }
 
-            public function get_channel_packet(int $client_channel, bool $skip_extended = false): string
+            protected function get_channel_packet(int $client_channel, bool $skip_extended = false): string
             {
                 if (!count($this->responses)) {
                     throw new \UnexpectedValueException('No SFTP packet to read');
@@ -610,7 +610,7 @@ final class SFTPUnitTest extends PhpseclibTestCase
                 parent::__construct('localhost');
             }
 
-            public function send_channel_packet(int $client_channel, string $data): void
+            protected function send_channel_packet(int $client_channel, string $data): void
             {
                 // without request ids, an SFTP packet is its length, its type and its payload
                 $type = ord($data[4]);
@@ -632,7 +632,7 @@ final class SFTPUnitTest extends PhpseclibTestCase
                 }
             }
 
-            public function get_channel_packet(int $client_channel, bool $skip_extended = false): string
+            protected function get_channel_packet(int $client_channel, bool $skip_extended = false): string
             {
                 if (!count($this->responses)) {
                     throw new \UnexpectedValueException('No SFTP packet to read');
@@ -701,7 +701,7 @@ final class SFTPUnitTest extends PhpseclibTestCase
                 parent::__construct('localhost');
             }
 
-            public function send_channel_packet(int $client_channel, string $data): void
+            protected function send_channel_packet(int $client_channel, string $data): void
             {
                 // an SFTP packet is its length, its type, its request id and its payload
                 [, $type, $id] = Strings::unpackSSH2('NCN', $data);
@@ -728,7 +728,7 @@ final class SFTPUnitTest extends PhpseclibTestCase
                 }
             }
 
-            public function get_channel_packet(int $client_channel, bool $skip_extended = false): string
+            protected function get_channel_packet(int $client_channel, bool $skip_extended = false): string
             {
                 if (!count($this->responses)) {
                     throw new \UnexpectedValueException('No SFTP packet to read');
@@ -876,11 +876,11 @@ final class SFTPUnitTest extends PhpseclibTestCase
                 parent::__construct('localhost');
             }
 
-            public function send_channel_packet(int $client_channel, string $data): void
+            protected function send_channel_packet(int $client_channel, string $data): void
             {
             }
 
-            public function get_channel_packet(int $client_channel, bool $skip_extended = false): string
+            protected function get_channel_packet(int $client_channel, bool $skip_extended = false): string
             {
                 if (!count($this->responses)) {
                     throw new \UnexpectedValueException('No SFTP packet to read');
@@ -1019,11 +1019,11 @@ final class SFTPUnitTest extends PhpseclibTestCase
                 parent::__construct('localhost');
             }
 
-            public function send_channel_packet(int $client_channel, string $data): void
+            protected function send_channel_packet(int $client_channel, string $data): void
             {
             }
 
-            public function get_channel_packet(int $client_channel, bool $skip_extended = false): string
+            protected function get_channel_packet(int $client_channel, bool $skip_extended = false): string
             {
                 if (!count($this->replies)) {
                     throw new \UnexpectedValueException('No SFTP packet to read');
@@ -1077,7 +1077,7 @@ final class SFTPUnitTest extends PhpseclibTestCase
                 parent::__construct('localhost');
             }
 
-            public function send_channel_packet(int $client_channel, string $data): void
+            protected function send_channel_packet(int $client_channel, string $data): void
             {
                 // without request ids, an SFTP packet is its length, its type and its payload. each request sent here
                 // carries one string: the directory, or its handle, which is the directory too
@@ -1130,7 +1130,7 @@ final class SFTPUnitTest extends PhpseclibTestCase
                 }
             }
 
-            public function get_channel_packet(int $client_channel, bool $skip_extended = false): string
+            protected function get_channel_packet(int $client_channel, bool $skip_extended = false): string
             {
                 if (!count($this->responses)) {
                     throw new \UnexpectedValueException('No SFTP packet to read');
@@ -1165,11 +1165,11 @@ final class SFTPUnitTest extends PhpseclibTestCase
                 parent::__construct('localhost');
             }
 
-            public function send_channel_packet(int $client_channel, string $data): void
+            protected function send_channel_packet(int $client_channel, string $data): void
             {
             }
 
-            public function get_channel_packet(int $client_channel, bool $skip_extended = false): string
+            protected function get_channel_packet(int $client_channel, bool $skip_extended = false): string
             {
                 if (!count($this->responses)) {
                     throw new \UnexpectedValueException('No SFTP packet to read');
@@ -1215,7 +1215,7 @@ final class SFTPUnitTest extends PhpseclibTestCase
                 parent::__construct('localhost');
             }
 
-            public function send_channel_packet(int $client_channel, string $data): void
+            protected function send_channel_packet(int $client_channel, string $data): void
             {
                 $count = 0;
                 while ($data !== '') {
@@ -1256,7 +1256,7 @@ final class SFTPUnitTest extends PhpseclibTestCase
                 }
             }
 
-            public function get_channel_packet(int $client_channel, bool $skip_extended = false): string
+            protected function get_channel_packet(int $client_channel, bool $skip_extended = false): string
             {
                 if (!count($this->responses)) {
                     throw new \UnexpectedValueException('No SFTP packet to read');

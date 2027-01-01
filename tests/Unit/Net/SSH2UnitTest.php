@@ -561,7 +561,7 @@ final class SSH2UnitTest extends PhpseclibTestCase
         self::requireInternals(SSH2::class);
 
         $ssh = new class ('localhost') extends SSH2 {
-            public function get_channel_packet(int $client_channel, bool $skip_extended = false): string|bool
+            protected function get_channel_packet(int $client_channel, bool $skip_extended = false): string|bool
             {
                 // the tests wait for this to time out, so don't let them wait long
                 $this->curTimeout = min($this->curTimeout, 0.1);

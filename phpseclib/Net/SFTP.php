@@ -59,7 +59,7 @@ use phpseclib4\Net\SFTP\{
     PacketType as SFTPPacketType,
     StatusCode
 };
-use phpseclib4\Net\SSH2\DisconnectReason;
+use phpseclib4\Net\SSH2\{Channel, DisconnectReason};
 
 use function array_diff;
 use function array_keys;
@@ -166,7 +166,7 @@ class SFTP implements \Stringable
      *
      * Each SFTP object has its own, so several of them can share a connection.
      */
-    private readonly int $channel;
+    private readonly Channel $channel;
 
     /**
      * The socket of the connection that SFTP was last started on
@@ -393,7 +393,7 @@ class SFTP implements \Stringable
      */
     public function __construct(private readonly SSH2 $ssh)
     {
-        $this->channel = $ssh->allocate_channel();
+        $this->channel = $ssh->createChannel();
         $this->resourceId = '{' . bin2hex(random_bytes(16)) . '}';
         self::$instances[$this->resourceId] = \WeakReference::create($this);
 
@@ -418,7 +418,7 @@ class SFTP implements \Stringable
         }
         unset(self::$instances[$this->resourceId]);
         try {
-            $this->ssh->release_channel($this->channel);
+            $this->channel->release();
         } catch (\Exception) {
         }
     }
@@ -515,7 +515,7 @@ class SFTP implements \Stringable
             $this->open_sftp_channel();
         } catch (TimeoutException $e) {
             $this->reset_sftp();
-            $this->ssh->release_channel($this->channel);
+            $this->channel->release();
             throw $e;
         }
     }
@@ -529,7 +529,7 @@ class SFTP implements \Stringable
         $command = "test -x /usr/lib/sftp-server && exec /usr/lib/sftp-server\n" .
             "test -x /usr/local/lib/sftp-server && exec /usr/local/lib/sftp-server\n" .
             "exec sftp-server";
-        if (!$this->ssh->open_subsystem_channel($this->channel, 'sftp', $command)) {
+        if (!$this->channel->openSubsystem('sftp', $command)) {
             throw new UnexpectedValueException('Received failure message when trying to open SFTP channel');
         }
 
@@ -2878,7 +2878,7 @@ class SFTP implements \Stringable
      * See '6. General Packet Format' of draft-ietf-secsh-filexfer-13 for more info.
      *
      * @see self::_get_sftp_packet()
-     * @see SSH2::send_channel_packet()
+     * @see Channel::write()
      */
     private function send_sftp_packet(int $type, #[\SensitiveParameter] string $data, int $request_id = 1): void
     {
@@ -2894,7 +2894,7 @@ class SFTP implements \Stringable
     {
         // in SSH2.php the timeout is cumulative per function call. eg. exec() will
         // timeout after 10s. but for SFTP.php it's cumulative per packet
-        $this->ssh->reset_timeout();
+        $this->channel->resetTimeout();
 
         $packets = '';
         foreach ($requests as $request_id => $data) {
@@ -2904,7 +2904,7 @@ class SFTP implements \Stringable
         }
 
         $start = hrtime(true);
-        $this->ssh->send_channel_packet($this->channel, $packets);
+        $this->channel->write($packets);
         $stop = hrtime(true);
         $this->pending_replies += count($requests);
         if (defined('NET_SFTP_LOGGING')) {
@@ -2953,15 +2953,15 @@ class SFTP implements \Stringable
 
         // in SSH2.php the timeout is cumulative per function call. eg. exec() will
         // timeout after 10s. but for SFTP.php it's cumulative per packet
-        $this->ssh->reset_timeout();
+        $this->channel->resetTimeout();
 
         $start = hrtime(true);
 
         // SFTP packet length, and the packet type, which decides how long the packet may be
         while (strlen($this->packet_buffer) < 5) {
-            $temp = $this->ssh->get_channel_packet($this->channel, true);
+            $temp = $this->channel->read();
             if ($temp === true) {
-                if (!$this->ssh->is_channel_status_data($this->channel)) {
+                if (!$this->channel->isOpen()) {
                     $this->channel_close = true;
                     // the next channel starts SFTP from the beginning, with an SSH_FXP_INIT that has no request id
                     $this->reset_sftp();
@@ -2993,15 +2993,15 @@ class SFTP implements \Stringable
         $max_length = ord($this->packet_buffer[4]) === SFTPPacketType::NAME ? 16 * 1024 * 1024 : 256 * 1024;
         if (!$this->allow_arbitrary_length_packets && $length > $max_length) {
             // the rest of the packet can't be skipped without reading it
-            $this->ssh->disconnect_helper(DisconnectReason::PROTOCOL_ERROR);
+            $this->channel->disconnect(DisconnectReason::PROTOCOL_ERROR);
             throw new UnexpectedValueException('Invalid Size');
         }
 
         // SFTP packet type and data payload
         while ($tempLength > 0) {
-            $temp = $this->ssh->get_channel_packet($this->channel, true);
+            $temp = $this->channel->read();
             if ($temp === true) {
-                if (!$this->ssh->is_channel_status_data($this->channel)) {
+                if (!$this->channel->isOpen()) {
                     $this->channel_close = true;
                     $this->reset_sftp();
                 }

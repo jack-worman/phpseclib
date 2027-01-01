@@ -41,7 +41,7 @@ final class SCPUnitTest extends PhpseclibTestCase
                 $this->bitmap = self::MASK_CONNECTED | self::MASK_LOGIN;
             }
 
-            public function initExec(string $command): void
+            protected function initExec(string $command): void
             {
                 $this->commands[] = $command;
                 throw new \LogicException('stopped before running the command');
