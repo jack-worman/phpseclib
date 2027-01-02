@@ -11,6 +11,7 @@ declare(strict_types=1);
 namespace phpseclib4\Tests\Unit\Net;
 
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use phpseclib4\Common\Functions\Strings;
 use phpseclib4\Crypt\EC;
 use phpseclib4\Crypt\TripleDES;
@@ -20,6 +21,7 @@ use phpseclib4\Exception\InvalidArgumentException;
 use phpseclib4\Exception\InvalidStateException;
 use phpseclib4\Exception\NoSupportedAlgorithmsException;
 use phpseclib4\Exception\ResourceLimitException;
+use phpseclib4\Exception\ServiceUnavailableException;
 use phpseclib4\Exception\TimeoutException;
 use phpseclib4\Exception\UnexpectedSSHMessageException;
 use phpseclib4\Exception\UnexpectedValueException;
@@ -28,33 +30,47 @@ use phpseclib4\Math\BigInteger;
 use phpseclib4\Net\SSH2;
 use phpseclib4\Net\SSH2\DisconnectReason;
 use phpseclib4\Net\SSH2\MessageType;
+use phpseclib4\Net\SSH2\MessageTypeExtra;
 use phpseclib4\Tests\PhpseclibTestCase;
 
+use function array_column;
 use function array_fill;
 use function array_fill_keys;
 use function array_filter;
 use function array_flip;
+use function array_keys;
+use function array_map;
+use function array_slice;
+use function array_unique;
 use function array_unshift;
+use function array_values;
 use function chr;
 use function count;
 use function debug_backtrace;
+use function define;
 use function deflate_add;
 use function deflate_init;
 use function explode;
 use function extension_loaded;
 use function fclose;
 use function fgets;
+use function file_get_contents;
 use function fopen;
 use function function_exists;
 use function fwrite;
 use function hrtime;
+use function implode;
 use function ini_get;
 use function ini_set;
+use function is_array;
 use function max;
 use function microtime;
 use function min;
+use function ob_end_clean;
+use function ob_start;
 use function ord;
 use function pack;
+use function preg_replace;
 use function proc_close;
 use function proc_open;
 use function rewind;
@@ -66,7 +82,10 @@ use function stream_socket_shutdown;
 use function strlen;
 use function strtoupper;
 use function substr;
+use function sys_get_temp_dir;
+use function tempnam;
 use function trim;
+use function unlink;
 
 final class SSH2UnitTest extends PhpseclibTestCase
 {
@@ -1235,5 +1254,216 @@ final class SSH2UnitTest extends PhpseclibTestCase
 
         $this->expectException(BadMethodCallException::class);
         $ssh->expectServerPublicHostKey('ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAAAgQC7');
+    }
+
+    public function testLogger(): void
+    {
+        $domain = strtoupper(substr(PHP_OS, 0, 3)) === 'WIN' ? STREAM_PF_INET : STREAM_PF_UNIX;
+        [$client, $server] = stream_socket_pair($domain, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+        fwrite($server, "Welcome\r\nSSH-2.0-test\r\n");
+        $kexinit = pack('Ca*', MessageType::KEXINIT, str_repeat("\0", 16)) . Strings::packSSH2('s', 'unsupported') . str_repeat("\0", 41);
+        self::writePackets($server, [pack('CN', MessageType::IGNORE, 0), $kexinit]);
+
+        $logger = new RecordingLogger();
+        $ssh = new SSH2($client);
+        $ssh->setLogger($logger);
+        try {
+            $ssh->getServerIdentification();
+            $this->fail('NoSupportedAlgorithmsException should have been thrown');
+        } catch (NoSupportedAlgorithmsException) {
+        }
+        fclose($server);
+
+        $this->assertSame([
+            '-> identification string',
+            '<- identification string',
+            '-> SSH_MSG_KEXINIT',
+            '<- SSH_MSG_IGNORE',
+            '<- SSH_MSG_KEXINIT',
+        ], $logger->getMessages());
+        $this->assertSame(['debug'], array_values(array_unique(array_column($logger->records, 'level'))));
+        $this->assertSame('SSH-2.0-test', $logger->records[1]['context']['identifier']);
+        $this->assertSame(['size', 'since_last', 'elapsed'], array_keys($logger->records[4]['context']));
+        $this->assertSame(strlen($kexinit), $logger->records[4]['context']['size']);
+    }
+
+    public function testLoggerDoesNotGetThePassword(): void
+    {
+        $sizes = [];
+        $contents = [];
+        foreach (['a', 'a much longer password'] as $password) {
+            $logger = new RecordingLogger();
+            $ssh = new SSH2('localhost');
+            $ssh->setLogger($logger);
+            $ssh->enablePacketContentsLogging();
+            $failure = Strings::packSSH2('CLb', MessageType::USERAUTH_FAILURE, ['password'], false);
+            $server = $this->connectForLogin($ssh, [$failure, pack('C', MessageType::USERAUTH_SUCCESS)]);
+            $this->assertTrue($ssh->login('user', $password));
+            fclose($server);
+
+            $sizes[] = array_column(array_column($logger->records, 'context'), 'size');
+            $contents[] = array_column(array_column($logger->records, 'context'), 'contents');
+        }
+
+        $this->assertNotEmpty($sizes[0]);
+        $this->assertSame($sizes[0], $sizes[1]);
+        $this->assertNotEmpty($contents[0]);
+        $this->assertSame($contents[0], $contents[1]);
+    }
+
+    /**
+     * @return array<string, array{string, list<string>, list<string>}>
+     */
+    public static function keyExchangeMessagesProvider(): array
+    {
+        $group = Strings::packSSH2('Cii', MessageTypeExtra::KEXDH_GEX_GROUP, new BigInteger(23), new BigInteger(5));
+
+        return [
+            'ECDH' => [
+                'curve25519-sha256',
+                [pack('C', MessageTypeExtra::KEX_ECDH_REPLY)],
+                ['-> SSH_MSG_KEX_ECDH_INIT', '<- SSH_MSG_KEX_ECDH_REPLY'],
+            ],
+            'DH' => [
+                'diffie-hellman-group14-sha256',
+                [pack('C', MessageType::KEXDH_REPLY)],
+                ['-> SSH_MSG_KEXDH_INIT', '<- SSH_MSG_KEXDH_REPLY'],
+            ],
+            'DH group exchange' => [
+                'diffie-hellman-group-exchange-sha256',
+                [$group, pack('C', MessageTypeExtra::KEXDH_GEX_REPLY)],
+                ['-> SSH_MSG_KEXDH_GEX_REQUEST', '<- SSH_MSG_KEXDH_GEX_GROUP', '-> SSH_MSG_KEXDH_GEX_INIT', '<- SSH_MSG_KEXDH_GEX_REPLY'],
+            ],
+        ];
+    }
+
+    /**
+     * @param list<string> $payloads
+     * @param list<string> $expected
+     */
+    #[DataProvider('keyExchangeMessagesProvider')]
+    public function testLoggerGetsTheNamesOfKeyExchangeMessages(string $algorithm, array $payloads, array $expected): void
+    {
+        self::requireInternals(SSH2::class);
+
+        $kexinit = pack('Ca*', MessageType::KEXINIT, str_repeat("\0", 16));
+        $kexinit .= Strings::packSSH2('s10', $algorithm, 'rsa-sha2-256', 'aes128-ctr', 'aes128-ctr', 'hmac-sha2-256', 'hmac-sha2-256', 'none', 'none', '', '');
+        $domain = strtoupper(substr(PHP_OS, 0, 3)) === 'WIN' ? STREAM_PF_INET : STREAM_PF_UNIX;
+        [$client, $server] = stream_socket_pair($domain, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+        self::writePackets($server, [$kexinit . "\0\0\0\0\0", ...$payloads]);
+        $logger = new RecordingLogger();
+        $ssh = new SSH2('localhost');
+        $ssh->setLogger($logger);
+        self::setVar($ssh, 'bitmap', SSH2::MASK_CONNECTED);
+        self::setVar($ssh, 'kex_dh_group_size_min', 1);
+        self::setVar($ssh, 'fsock', $client);
+        self::setVar($ssh, 'curTimeout', 5);
+
+        try {
+            self::callFunc($ssh, 'key_exchange');
+            $this->fail('An exception should have been thrown');
+        } catch (UnexpectedValueException) {
+            // the reply only has a message number
+        }
+        fclose($server);
+
+        $this->assertSame($expected, array_slice($logger->getMessages(), 2, count($expected)));
+    }
+
+    public function testLoggerGetsTheNamesOfAuthenticationMessages(): void
+    {
+        $info_request = Strings::packSSH2('Cs3N', MessageType::USERAUTH_INFO_REQUEST, '', '', '', 0);
+        $success = pack('C', MessageType::USERAUTH_SUCCESS);
+        $key = EC::createKey('Ed25519');
+        $tests = [
+            [$key, [pack('C', MessageTypeExtra::USERAUTH_PK_OK), $success], '<- SSH_MSG_USERAUTH_PK_OK'],
+            ['password', [Strings::packSSH2('Cs', MessageTypeExtra::USERAUTH_PASSWD_CHANGEREQ, 'expired')], '<- SSH_MSG_USERAUTH_PASSWD_CHANGEREQ'],
+            [
+                'password',
+                [Strings::packSSH2('CLb', MessageType::USERAUTH_FAILURE, ['keyboard-interactive'], false), $info_request, $success],
+                '<- SSH_MSG_USERAUTH_INFO_REQUEST',
+            ],
+        ];
+
+        foreach ($tests as [$credential, $payloads, $expected]) {
+            $logger = new RecordingLogger();
+            $ssh = new SSH2('localhost');
+            $ssh->setLogger($logger);
+            // the response to the "none" request, which login() sends first
+            $none = Strings::packSSH2('CLb', MessageType::USERAUTH_FAILURE, ['publickey', 'password'], false);
+            $server = $this->connectForLogin($ssh, [$none, ...$payloads]);
+            self::setVar($ssh, 'session_id', 'session id');
+            try {
+                $ssh->login('user', $credential);
+            } catch (ServiceUnavailableException) {
+                // the server wants the password to be changed
+            }
+            fclose($server);
+
+            $this->assertContains($expected, $logger->getMessages());
+        }
+    }
+
+    /**
+     * @return array<string, array{int, string, list<string>|string|null}>
+     */
+    public static function loggingConstantProvider(): array
+    {
+        $packets = [
+            '-> SSH_MSG_SERVICE_REQUEST (since last: #, network: #s)' =>
+                "00000000  00:00:00:0c:73:73:68:2d:75:73:65:72:61:75:74:68  ....ssh-userauth\r\n",
+            '<- SSH_MSG_SERVICE_ACCEPT (since last: #, network: #s)' =>
+                "00000000  00:00:00:0c:73:73:68:2d:75:73:65:72:61:75:74:68  ....ssh-userauth\r\n",
+            '-> SSH_MSG_USERAUTH_REQUEST (since last: #, network: #s)' =>
+                "00000000  00:00:00:04:75:73:65:72:00:00:00:0e:73:73:68:2d  ....user....ssh-\r\n" .
+                "00000010  63:6f:6e:6e:65:63:74:69:6f:6e:00:00:00:04:6e:6f  connection....no\r\n" .
+                "00000020  6e:65                                            ne\r\n",
+            '<- SSH_MSG_USERAUTH_SUCCESS (since last: #, network: #s)' => '',
+        ];
+        $names = array_keys($packets);
+        $entries = [];
+        foreach ($packets as $name => $dump) {
+            $entries[] = $name . ($dump === '' ? str_repeat(' ', 49) . "\r\n" : "\r\n$dump") . "\r\n";
+        }
+
+        return [
+            'LOG_SIMPLE' => [SSH2::LOG_SIMPLE, '', $names],
+            'LOG_COMPLEX' => [SSH2::LOG_COMPLEX, '', implode('', $entries)],
+            'LOG_REALTIME' => [SSH2::LOG_REALTIME, "\r\n" . implode("\r\n\r\n", $entries) . "\r\n", null],
+            'LOG_REALTIME_FILE' => [SSH2::LOG_REALTIME_FILE, implode('', $entries), null],
+            'LOG_SIMPLE_REALTIME' => [SSH2::LOG_SIMPLE_REALTIME, implode("\r\n", $names) . "\r\n", null],
+        ];
+    }
+
+    /**
+     * @param list<string>|string|null $expectedLog
+     */
+    #[DataProvider('loggingConstantProvider')]
+    #[RunInSeparateProcess]
+    public function testLoggingConstant(int $mode, string $expectedOutput, array|string|null $expectedLog): void
+    {
+        $filename = (string) tempnam(sys_get_temp_dir(), 'phpseclib-test-');
+        define('NET_SSH2_LOGGING', $mode);
+        define('NET_SSH2_LOG_REALTIME_FILENAME', $filename);
+
+        $ssh = new SSH2('localhost');
+        $server = $this->connectForLogin($ssh, [pack('C', MessageType::USERAUTH_SUCCESS)]);
+        $output = '';
+        // the realtime modes flush the buffer, so its contents have to be collected by a callback
+        ob_start(static function (string $buffer) use (&$output): string {
+            $output .= $buffer;
+            return '';
+        });
+        $ssh->login('user');
+        ob_end_clean();
+        fclose($server);
+        $ssh->disconnect();
+        $output .= file_get_contents($filename);
+        unlink($filename);
+
+        $withoutTimes = static fn (string $log): string => (string) preg_replace('#(since last|network): [\d.E-]+#', '$1: #', $log);
+        $log = $ssh->getLog();
+        $this->assertSame($expectedLog, is_array($log) ? array_map($withoutTimes, $log) : ($log === null ? null : $withoutTimes($log)));
+        $this->assertSame($expectedOutput, $withoutTimes($output));
     }
 }
