@@ -11,6 +11,7 @@ declare(strict_types=1);
 namespace phpseclib4\Tests\Unit\Net;
 
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use phpseclib4\Common\Functions\Strings;
 use phpseclib4\Crypt\EC;
 use phpseclib4\Crypt\TripleDES;
@@ -38,6 +39,7 @@ use function array_fill_keys;
 use function array_filter;
 use function array_flip;
 use function array_keys;
+use function array_map;
 use function array_slice;
 use function array_unique;
 use function array_unshift;
@@ -45,23 +47,30 @@ use function array_values;
 use function chr;
 use function count;
 use function debug_backtrace;
+use function define;
 use function deflate_add;
 use function deflate_init;
 use function explode;
 use function extension_loaded;
 use function fclose;
 use function fgets;
+use function file_get_contents;
 use function fopen;
 use function function_exists;
 use function fwrite;
 use function hrtime;
+use function implode;
 use function ini_get;
 use function ini_set;
+use function is_array;
 use function max;
 use function microtime;
 use function min;
+use function ob_end_clean;
+use function ob_start;
 use function ord;
 use function pack;
+use function preg_replace;
 use function proc_close;
 use function proc_open;
 use function rewind;
@@ -73,7 +82,10 @@ use function stream_socket_shutdown;
 use function strlen;
 use function strtoupper;
 use function substr;
+use function sys_get_temp_dir;
+use function tempnam;
 use function trim;
+use function unlink;
 
 final class SSH2UnitTest extends PhpseclibTestCase
 {
@@ -1390,5 +1402,68 @@ final class SSH2UnitTest extends PhpseclibTestCase
 
             $this->assertContains($expected, $logger->getMessages());
         }
+    }
+
+    /**
+     * @return array<string, array{int, string, list<string>|string|null}>
+     */
+    public static function loggingConstantProvider(): array
+    {
+        $packets = [
+            '-> SSH_MSG_SERVICE_REQUEST (since last: #, network: #s)' =>
+                "00000000  00:00:00:0c:73:73:68:2d:75:73:65:72:61:75:74:68  ....ssh-userauth\r\n",
+            '<- SSH_MSG_SERVICE_ACCEPT (since last: #, network: #s)' =>
+                "00000000  00:00:00:0c:73:73:68:2d:75:73:65:72:61:75:74:68  ....ssh-userauth\r\n",
+            '-> SSH_MSG_USERAUTH_REQUEST (since last: #, network: #s)' =>
+                "00000000  00:00:00:04:75:73:65:72:00:00:00:0e:73:73:68:2d  ....user....ssh-\r\n" .
+                "00000010  63:6f:6e:6e:65:63:74:69:6f:6e:00:00:00:04:6e:6f  connection....no\r\n" .
+                "00000020  6e:65                                            ne\r\n",
+            '<- SSH_MSG_USERAUTH_SUCCESS (since last: #, network: #s)' => '',
+        ];
+        $names = array_keys($packets);
+        $entries = [];
+        foreach ($packets as $name => $dump) {
+            $entries[] = $name . ($dump === '' ? str_repeat(' ', 49) . "\r\n" : "\r\n$dump") . "\r\n";
+        }
+
+        return [
+            'LOG_SIMPLE' => [SSH2::LOG_SIMPLE, '', $names],
+            'LOG_COMPLEX' => [SSH2::LOG_COMPLEX, '', implode('', $entries)],
+            'LOG_REALTIME' => [SSH2::LOG_REALTIME, "\r\n" . implode("\r\n\r\n", $entries) . "\r\n", null],
+            'LOG_REALTIME_FILE' => [SSH2::LOG_REALTIME_FILE, implode('', $entries), null],
+            'LOG_SIMPLE_REALTIME' => [SSH2::LOG_SIMPLE_REALTIME, implode("\r\n", $names) . "\r\n", null],
+        ];
+    }
+
+    /**
+     * @param list<string>|string|null $expectedLog
+     */
+    #[DataProvider('loggingConstantProvider')]
+    #[RunInSeparateProcess]
+    public function testLoggingConstant(int $mode, string $expectedOutput, array|string|null $expectedLog): void
+    {
+        $filename = (string) tempnam(sys_get_temp_dir(), 'phpseclib-test-');
+        define('NET_SSH2_LOGGING', $mode);
+        define('NET_SSH2_LOG_REALTIME_FILENAME', $filename);
+
+        $ssh = new SSH2('localhost');
+        $server = $this->connectForLogin($ssh, [pack('C', MessageType::USERAUTH_SUCCESS)]);
+        $output = '';
+        // the realtime modes flush the buffer, so its contents have to be collected by a callback
+        ob_start(static function (string $buffer) use (&$output): string {
+            $output .= $buffer;
+            return '';
+        });
+        $ssh->login('user');
+        ob_end_clean();
+        fclose($server);
+        $ssh->disconnect();
+        $output .= file_get_contents($filename);
+        unlink($filename);
+
+        $withoutTimes = static fn (string $log): string => (string) preg_replace('#(since last|network): [\d.E-]+#', '$1: #', $log);
+        $log = $ssh->getLog();
+        $this->assertSame($expectedLog, is_array($log) ? array_map($withoutTimes, $log) : ($log === null ? null : $withoutTimes($log)));
+        $this->assertSame($expectedOutput, $withoutTimes($output));
     }
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace phpseclib4\Tests\Unit\Net;
 
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use phpseclib4\Common\Functions\Strings;
 use phpseclib4\Exception\ConnectionClosedException;
 use phpseclib4\Exception\FileSystemException;
@@ -29,6 +30,7 @@ use function array_search;
 use function array_shift;
 use function array_slice;
 use function count;
+use function define;
 use function end;
 use function fopen;
 use function fwrite;
@@ -1235,5 +1237,34 @@ final class SFTPUnitTest extends PhpseclibTestCase
         }
 
         $this->assertSame('<- SSH_FXP_UNKNOWN (99)', $logger->getMessages()[1]);
+    }
+
+    #[RunInSeparateProcess]
+    public function testLoggingConstants(): void
+    {
+        define('NET_SSH2_LOGGING', SFTP::LOG_SIMPLE);
+        define('NET_SFTP_LOGGING', SFTP::LOG_COMPLEX);
+
+        $sftp = self::createFileSFTP('file contents');
+        $this->assertSame([], $sftp->getLog());
+        $this->assertSame('', $sftp->getSFTPLog());
+        $sftp->get('file.txt');
+
+        $this->assertSame([], $sftp->getLog());
+        $log = $sftp->getSFTPLog();
+        $this->assertMatchesRegularExpression('#^-> SSH_FXP_OPEN \([\d.E-]+s\)\r\n00000000  #', $log);
+        $this->assertMatchesRegularExpression(
+            '#\r\n\r\n<- SSH_FXP_DATA \([\d.E-]+s\)\r\n' .
+            '00000000  00:00:00:0d:66:69:6c:65:20:63:6f:6e:74:65:6e:74  \.\.\.\.file content\r\n' .
+            '00000010  73                                               s\r\n\r\n#',
+            $log
+        );
+
+        $logger = new RecordingLogger();
+        $sftp->setLogger($logger);
+        $sftp->get('file.txt');
+        $this->assertContains('<- SSH_FXP_DATA', $logger->getMessages());
+        $this->assertSame([], array_column(array_column($logger->records, 'context'), 'contents'));
+        $this->assertNull($sftp->getSFTPLog());
     }
 }

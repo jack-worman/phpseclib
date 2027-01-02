@@ -66,7 +66,6 @@ use phpseclib4\Exception\{
     BadMethodCallException,
     ConnectionClosedException,
     InvalidArgumentException,
-    InvalidModeException,
     InvalidPacketLengthException,
     InvalidStateException,
     LengthException,
@@ -84,9 +83,11 @@ use phpseclib4\Exception\{
 use phpseclib4\Math\BigInteger;
 use phpseclib4\Net\SSH2\{
     ChannelConnectionFailureReason,
+    ConstantLogger,
     DisconnectReason,
     MessageType,
     MessageTypeExtra,
+    PacketLog,
     TerminalMode
 };
 use phpseclib4\System\SSH\Agent;
@@ -105,8 +106,6 @@ use function base64_encode;
 use function bin2hex;
 use function chr;
 use function count;
-use function dechex;
-use function defined;
 use function deflate_add;
 use function deflate_init;
 use function explode;
@@ -115,11 +114,7 @@ use function fclose;
 use function feof;
 use function fgets;
 use function floor;
-use function flush;
-use function fopen;
 use function fread;
-use function fseek;
-use function ftell;
 use function function_exists;
 use function fwrite;
 use function get_resource_type;
@@ -136,18 +131,15 @@ use function is_string;
 use function ltrim;
 use function max;
 use function min;
-use function ob_flush;
 use function ord;
 use function pack;
 use function preg_match;
 use function preg_replace;
-use function preg_replace_callback;
 use function preg_split;
 use function random_bytes;
 use function round;
 use function rtrim;
 use function str_ends_with;
-use function str_pad;
 use function str_repeat;
 use function str_starts_with;
 use function stream_context_create;
@@ -688,18 +680,6 @@ class SSH2 implements \Stringable
     protected array $packet_size_client_to_server = [];
 
     /**
-     * @var list<string>
-     * @see self::getLog()
-     */
-    private array $message_number_log = [];
-
-    /**
-     * @var list<string>
-     * @see self::getLog()
-     */
-    private array $message_log = [];
-
-    /**
      * Names of the message numbers that the key exchange or authentication method gives another meaning
      *
      * @var array<int, string>
@@ -709,14 +689,14 @@ class SSH2 implements \Stringable
     /**
      * Isn't called $logger since subclasses may already have a property with that name
      *
-     * @see self::setLogger()
+     * @see self::get_packet_logger()
      */
-    protected ?LoggerInterface $packet_logger = null;
+    private LoggerInterface|ConstantLogger|null $packet_logger = null;
 
     /**
      * @see self::enablePacketContentsLogging()
      */
-    protected bool $packet_logger_contents = false;
+    private bool $packet_logger_contents = false;
 
     /**
      * Bytes the other party can send before it must wait for the window to be adjusted (0x7FFFFFFF = 2GB)
@@ -778,16 +758,6 @@ class SSH2 implements \Stringable
     private string $interactiveBuffer = '';
 
     /**
-     * Current log size
-     *
-     * Should never exceed self::LOG_MAX_SIZE
-     *
-     * @see self::_send_binary_packet()
-     * @see self::_get_binary_packet()
-     */
-    private int $log_size = 0;
-
-    /**
      * Is overwritten by the constructor BUT if you're mocking the object
      * the constructor may be bypassed, hence our setting it to -1 initially
      *
@@ -812,33 +782,11 @@ class SSH2 implements \Stringable
     private ?int $keepAlive = null;
 
     /**
-     * Real-time log file pointer
-     *
-     * @see self::_append_log()
-     * @var resource|false|closed-resource|null
-     */
-    private $realtime_log_file;
-
-    /**
-     * Real-time log file size
-     *
-     * @see self::_append_log()
-     */
-    private int $realtime_log_size = 0;
-
-    /**
      * Has the signature been validated?
      *
      * @see self::getServerPublicHostKey()
      */
     private bool $signature_validated = false;
-
-    /**
-     * Real-time log file wrap boolean
-     *
-     * @see self::_append_log()
-     */
-    private bool $realtime_log_wrap = false;
 
     /**
      * Flag to suppress stderr from output
@@ -904,21 +852,6 @@ class SSH2 implements \Stringable
      * @see self::isTimeout()
      */
     protected bool $is_timeout = false;
-
-    /**
-     * @see self::_format_log()
-     */
-    private string $log_boundary = ':';
-
-    /**
-     * @see self::_format_log()
-     */
-    private int $log_long_width = 65;
-
-    /**
-     * @see self::_format_log()
-     */
-    private int $log_short_width = 16;
 
     /**
      * Hostname
@@ -1270,10 +1203,7 @@ class SSH2 implements \Stringable
                 }
             }
 
-            if (defined('NET_SSH2_LOGGING')) {
-                $this->append_log('(stream_socket_client took ' . round($elapsed, 4) . 's)', '');
-            }
-            $this->packet_logger?->debug('Connected', ['host' => $this->host, 'port' => $this->port, 'elapsed' => round($elapsed, 4)]);
+            $this->log_packet_record('Connected', ['host' => $this->host, 'port' => $this->port, 'elapsed' => round($elapsed, 4)]);
         }
 
         $this->identifier = $this->generate_identifier();
@@ -1282,10 +1212,7 @@ class SSH2 implements \Stringable
             $start = hrtime(true);
             fwrite($this->fsock, $this->identifier . "\r\n");
             $elapsed = round((hrtime(true) - $start) / 1e9, 4);
-            if (defined('NET_SSH2_LOGGING')) {
-                $this->append_log("-> (network: $elapsed)", $this->identifier . "\r\n");
-            }
-            $this->packet_logger?->debug('-> identification string', ['identifier' => $this->identifier, 'elapsed' => $elapsed]);
+            $this->log_packet_record('-> identification string', ['identifier' => $this->identifier, 'elapsed' => $elapsed], $this->identifier . "\r\n");
         }
 
         /* According to the SSH2 specs,
@@ -1354,10 +1281,7 @@ class SSH2 implements \Stringable
             stream_set_blocking($this->fsock, true);
         }
 
-        if (defined('NET_SSH2_LOGGING')) {
-            $this->append_log('<- (network: ' . round($totalElapsed, 4) . ')', $data);
-        }
-        $this->packet_logger?->debug('<- identification string', ['identifier' => rtrim($line, "\r\n"), 'elapsed' => round($totalElapsed, 4)]);
+        $this->log_packet_record('<- identification string', ['identifier' => rtrim($line, "\r\n"), 'elapsed' => round($totalElapsed, 4)], $data);
 
         if (feof($this->fsock)) {
             $this->bitmap = 0;
@@ -1395,10 +1319,7 @@ class SSH2 implements \Stringable
             $start = hrtime(true);
             fwrite($this->fsock, $this->identifier . "\r\n");
             $elapsed = round((hrtime(true) - $start) / 1e9, 4);
-            if (defined('NET_SSH2_LOGGING')) {
-                $this->append_log("-> (network: $elapsed)", $this->identifier . "\r\n");
-            }
-            $this->packet_logger?->debug('-> identification string', ['identifier' => $this->identifier, 'elapsed' => $elapsed]);
+            $this->log_packet_record('-> identification string', ['identifier' => $this->identifier, 'elapsed' => $elapsed], $this->identifier . "\r\n");
         }
 
         $this->last_packet = hrtime(true);
@@ -2326,7 +2247,7 @@ class SSH2 implements \Stringable
         );
 
         // remove the username and password from the logged packet
-        if (!defined('NET_SSH2_LOGGING') && $this->packet_logger === null) {
+        if ($this->get_packet_logger() === null) {
             $logged = null;
         } else {
             $logged = Strings::packSSH2(
@@ -3200,8 +3121,8 @@ class SSH2 implements \Stringable
     public function disconnect(): void
     {
         $this->disconnect_helper(DisconnectReason::BY_APPLICATION);
-        if (is_resource($this->realtime_log_file)) {
-            fclose($this->realtime_log_file);
+        if ($this->packet_logger instanceof ConstantLogger) {
+            $this->packet_logger->close();
         }
         unset(self::$connections[$this->resourceId]);
     }
@@ -4404,135 +4325,49 @@ class SSH2 implements \Stringable
 
     private function log_packet(string $direction, #[\SensitiveParameter] string $payload, int|float $elapsed): void
     {
-        if (!defined('NET_SSH2_LOGGING') && $this->packet_logger === null) {
+        if ($this->get_packet_logger() === null) {
             return;
         }
 
-        $since_last = round((hrtime(true) - $this->last_packet) / 1e9, 4);
-        $elapsed = round($elapsed, 4);
         $type = ord($payload[0]);
         $name = $this->message_names[$type] ?? MessageType::findConstantNameByValue($type);
         $message = $direction . ' ' . ($name !== null ? "SSH_MSG_$name" : "UNKNOWN ($type)");
+        $context = [
+            'size' => strlen($payload),
+            'since_last' => round((hrtime(true) - $this->last_packet) / 1e9, 4),
+            'elapsed' => round($elapsed, 4),
+        ];
+        // the message already has the type, which is the first byte
+        $this->log_packet_record($message, $context, substr($payload, 1));
+    }
 
-        if (defined('NET_SSH2_LOGGING')) {
-            $this->append_log("$message (since last: $since_last, network: {$elapsed}s)", $payload);
+    /**
+     * Returns the logger that setLogger() was called with or, without one, the one that the logging constants create
+     */
+    protected function get_packet_logger(): LoggerInterface|ConstantLogger|null
+    {
+        if ($this->packet_logger === null && ConstantLogger::isEnabled()) {
+            $this->packet_logger = new ConstantLogger();
         }
-        if ($this->packet_logger !== null) {
-            $context = ['size' => strlen($payload), 'since_last' => $since_last, 'elapsed' => $elapsed];
-            if ($this->packet_logger_contents) {
-                // like NET_SSH2_LOGGING, this leaves out the byte with the message type
-                $context['contents'] = trim($this->format_log([substr($payload, 1)], ['']));
+
+        return $this->packet_logger;
+    }
+
+    /**
+     * @param array{elapsed: float, ...} $context
+     */
+    protected function log_packet_record(string $message, array $context, #[\SensitiveParameter] ?string $contents = null): void
+    {
+        $logger = $this->get_packet_logger();
+        if ($contents !== null) {
+            if ($logger instanceof ConstantLogger) {
+                // this makes its own hex dumps, since LOG_COMPLEX only needs them once getLog() is called
+                $context['contents'] = $contents;
+            } elseif ($this->packet_logger_contents) {
+                $context['contents'] = trim($this->format_log([$contents], ['']));
             }
-            $this->packet_logger->debug($message, $context);
         }
-    }
-
-    /**
-     * Logs data packets
-     *
-     * Makes sure that only the last 1MB worth of packets will be logged
-     */
-    private function append_log(string $message_number, string $message): void
-    {
-        if (!defined('NET_SSH2_LOGGING')) {
-            throw new InvalidModeException('Logging is not enabled');
-        }
-        $this->append_log_helper(
-            NET_SSH2_LOGGING,
-            $message_number,
-            $message,
-            $this->message_number_log,
-            $this->message_log,
-            $this->log_size,
-            $this->realtime_log_file,
-            $this->realtime_log_wrap,
-            $this->realtime_log_size
-        );
-    }
-
-    /**
-     * Logs data packet helper
-     *
-     * @param list<string> $message_number_log
-     * @param list<string> $message_log
-     * @param resource|false|closed-resource|null &$realtime_log_file
-     */
-    protected function append_log_helper(int $constant, string $message_number, string $message, array &$message_number_log, array &$message_log, ?int &$log_size, mixed &$realtime_log_file, ?bool &$realtime_log_wrap, ?int &$realtime_log_size): void
-    {
-        // remove the byte identifying the message type from all but the first two messages (ie. the identification strings)
-        if (!in_array(substr($message_number, 0, 4), ['<- (', '-> ('], true) && strlen($message_number) > 2 && substr($message_number, 3, 8) !== 'SSH_FXP_') {
-            Strings::shift($message);
-        }
-
-        switch ($constant) {
-            // useful for benchmarks
-            case self::LOG_SIMPLE:
-                $message_number_log[] = $message_number;
-                break;
-            case self::LOG_SIMPLE_REALTIME:
-                echo $message_number;
-                echo PHP_SAPI === 'cli' ? "\r\n" : '<br>';
-                @flush();
-                @ob_flush();
-                break;
-            // the most useful log for SSH2
-            case self::LOG_COMPLEX:
-                $message_number_log[] = $message_number;
-                $log_size += strlen($message);
-                $message_log[] = $message;
-                while ($log_size > self::LOG_MAX_SIZE) {
-                    $log_size -= strlen(array_shift($message_log));
-                    array_shift($message_number_log);
-                }
-                break;
-            // dump the output out realtime; packets may be interspersed with non packets,
-            // passwords won't be filtered out and select other packets may not be correctly
-            // identified
-            case self::LOG_REALTIME:
-                switch (PHP_SAPI) {
-                    case 'cli':
-                        $start = "\r\n";
-                        $stop = "\r\n";
-                        break;
-                    default:
-                        $start = '<pre>';
-                        $stop = '</pre>';
-                }
-                echo $start . $this->format_log([$message], [$message_number]) . $stop;
-                @flush();
-                @ob_flush();
-                break;
-            // basically the same thing as self::LOG_REALTIME with the caveat that NET_SSH2_LOG_REALTIME_FILENAME
-            // needs to be defined and that the resultant log file will be capped out at self::LOG_MAX_SIZE.
-            // the earliest part of the log file is denoted by the first <<< START >>> and is not going to necessarily
-            // at the beginning of the file
-            case self::LOG_REALTIME_FILE:
-                if (!isset($realtime_log_file)) {
-                    if (!defined('NET_SSH2_LOG_REALTIME_FILENAME')) {
-                        throw new InvalidModeException('NET_SSH2_LOG_REALTIME_FILENAME must be defined');
-                    }
-                    // PHP doesn't seem to like using constants in fopen()
-                    $filename = NET_SSH2_LOG_REALTIME_FILENAME;
-                    $fp = fopen($filename, 'w');
-                    $realtime_log_file = $fp;
-                }
-                if (!is_resource($realtime_log_file)) {
-                    break;
-                }
-                $entry = $this->format_log([$message], [$message_number]);
-                if ($realtime_log_wrap) {
-                    $temp = "<<< START >>>\r\n";
-                    $entry .= $temp;
-                    fseek($realtime_log_file, ftell($realtime_log_file) - strlen($temp));
-                }
-                $realtime_log_size += strlen($entry);
-                if ($realtime_log_size > self::LOG_MAX_SIZE) {
-                    fseek($realtime_log_file, 0);
-                    $realtime_log_size = strlen($entry);
-                    $realtime_log_wrap = true;
-                }
-                fwrite($realtime_log_file, $entry);
-        }
+        $logger?->debug($message, $context);
     }
 
     /**
@@ -4665,8 +4500,8 @@ class SSH2 implements \Stringable
     /**
      * Sets a PSR-3 logger that gets a debug record for every packet that's sent or received
      *
-     * The records have the type and size of a packet and how long it took, in seconds. This works with or without
-     * NET_SSH2_LOGGING and NET_SFTP_LOGGING.
+     * The records have the type and size of a packet and how long it took, in seconds. This logger
+     * replaces the one that NET_SSH2_LOGGING and NET_SFTP_LOGGING create, so getLog() and getSFTPLog() return null.
      *
      * @see self::enablePacketContentsLogging()
      */
@@ -4705,19 +4540,9 @@ class SSH2 implements \Stringable
      */
     public function getLog(): array|string|null
     {
-        if (!defined('NET_SSH2_LOGGING')) {
-            return null;
-        }
+        $logger = $this->get_packet_logger();
 
-        switch (NET_SSH2_LOGGING) {
-            case self::LOG_SIMPLE:
-                return $this->message_number_log;
-            case self::LOG_COMPLEX:
-                $log = $this->format_log($this->message_log, $this->message_number_log);
-                return PHP_SAPI === 'cli' ? $log : '<pre>' . $log . '</pre>';
-            default:
-                return null;
-        }
+        return $logger instanceof ConstantLogger ? $logger->getLog() : null;
     }
 
     /**
@@ -4728,31 +4553,7 @@ class SSH2 implements \Stringable
      */
     protected function format_log(array $message_log, array $message_number_log): string
     {
-        $output = '';
-        for ($i = 0; $i < count($message_log); $i++) {
-            $output .= $message_number_log[$i];
-            $current_log = $message_log[$i];
-            $j = 0;
-            if (strlen($current_log)) {
-                $output .= "\r\n";
-            }
-            do {
-                if (strlen($current_log)) {
-                    $output .= str_pad(dechex($j), 7, '0', STR_PAD_LEFT) . '0  ';
-                }
-                $fragment = Strings::shift($current_log, $this->log_short_width);
-                $hex = substr(preg_replace_callback('#.#s', fn (array $matches): string => $this->log_boundary . str_pad(dechex(ord($matches[0])), 2, '0', STR_PAD_LEFT), $fragment), strlen($this->log_boundary));
-                // replace non ASCII printable characters with dots
-                // http://en.wikipedia.org/wiki/ASCII#ASCII_printable_characters
-                // also replace < with a . since < messes up the output on web browsers
-                $raw = preg_replace('#[^\x20-\x7E]|<#', '.', $fragment);
-                $output .= str_pad($hex, $this->log_long_width - $this->log_short_width, ' ') . $raw . "\r\n";
-                $j++;
-            } while (strlen($current_log));
-            $output .= "\r\n";
-        }
-
-        return $output;
+        return PacketLog::format($message_log, $message_number_log);
     }
 
     /**
