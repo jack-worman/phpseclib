@@ -20,6 +20,7 @@ use phpseclib4\Exception\InvalidArgumentException;
 use phpseclib4\Exception\InvalidStateException;
 use phpseclib4\Exception\NoSupportedAlgorithmsException;
 use phpseclib4\Exception\ResourceLimitException;
+use phpseclib4\Exception\ServiceUnavailableException;
 use phpseclib4\Exception\TimeoutException;
 use phpseclib4\Exception\UnexpectedSSHMessageException;
 use phpseclib4\Exception\UnexpectedValueException;
@@ -28,6 +29,7 @@ use phpseclib4\Math\BigInteger;
 use phpseclib4\Net\SSH2;
 use phpseclib4\Net\SSH2\DisconnectReason;
 use phpseclib4\Net\SSH2\MessageType;
+use phpseclib4\Net\SSH2\MessageTypeExtra;
 use phpseclib4\Tests\PhpseclibTestCase;
 
 use function array_column;
@@ -36,6 +38,7 @@ use function array_fill_keys;
 use function array_filter;
 use function array_flip;
 use function array_keys;
+use function array_slice;
 use function array_unique;
 use function array_unshift;
 use function array_values;
@@ -1294,5 +1297,98 @@ final class SSH2UnitTest extends PhpseclibTestCase
         $this->assertSame($sizes[0], $sizes[1]);
         $this->assertNotEmpty($contents[0]);
         $this->assertSame($contents[0], $contents[1]);
+    }
+
+    /**
+     * @return array<string, array{string, list<string>, list<string>}>
+     */
+    public static function keyExchangeMessagesProvider(): array
+    {
+        $group = Strings::packSSH2('Cii', MessageTypeExtra::KEXDH_GEX_GROUP, new BigInteger(23), new BigInteger(5));
+
+        return [
+            'ECDH' => [
+                'curve25519-sha256',
+                [pack('C', MessageTypeExtra::KEX_ECDH_REPLY)],
+                ['-> SSH_MSG_KEX_ECDH_INIT', '<- SSH_MSG_KEX_ECDH_REPLY'],
+            ],
+            'DH' => [
+                'diffie-hellman-group14-sha256',
+                [pack('C', MessageType::KEXDH_REPLY)],
+                ['-> SSH_MSG_KEXDH_INIT', '<- SSH_MSG_KEXDH_REPLY'],
+            ],
+            'DH group exchange' => [
+                'diffie-hellman-group-exchange-sha256',
+                [$group, pack('C', MessageTypeExtra::KEXDH_GEX_REPLY)],
+                ['-> SSH_MSG_KEXDH_GEX_REQUEST', '<- SSH_MSG_KEXDH_GEX_GROUP', '-> SSH_MSG_KEXDH_GEX_INIT', '<- SSH_MSG_KEXDH_GEX_REPLY'],
+            ],
+        ];
+    }
+
+    /**
+     * @param list<string> $payloads
+     * @param list<string> $expected
+     */
+    #[DataProvider('keyExchangeMessagesProvider')]
+    public function testLoggerGetsTheNamesOfKeyExchangeMessages(string $algorithm, array $payloads, array $expected): void
+    {
+        self::requireInternals(SSH2::class);
+
+        $kexinit = pack('Ca*', MessageType::KEXINIT, str_repeat("\0", 16));
+        $kexinit .= Strings::packSSH2('s10', $algorithm, 'rsa-sha2-256', 'aes128-ctr', 'aes128-ctr', 'hmac-sha2-256', 'hmac-sha2-256', 'none', 'none', '', '');
+        $domain = strtoupper(substr(PHP_OS, 0, 3)) === 'WIN' ? STREAM_PF_INET : STREAM_PF_UNIX;
+        [$client, $server] = stream_socket_pair($domain, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+        self::writePackets($server, [$kexinit . "\0\0\0\0\0", ...$payloads]);
+        $logger = new RecordingLogger();
+        $ssh = new SSH2('localhost');
+        $ssh->setLogger($logger);
+        self::setVar($ssh, 'bitmap', SSH2::MASK_CONNECTED);
+        self::setVar($ssh, 'kex_dh_group_size_min', 1);
+        self::setVar($ssh, 'fsock', $client);
+        self::setVar($ssh, 'curTimeout', 5);
+
+        try {
+            self::callFunc($ssh, 'key_exchange');
+            $this->fail('An exception should have been thrown');
+        } catch (UnexpectedValueException) {
+            // the reply only has a message number
+        }
+        fclose($server);
+
+        $this->assertSame($expected, array_slice($logger->getMessages(), 2, count($expected)));
+    }
+
+    public function testLoggerGetsTheNamesOfAuthenticationMessages(): void
+    {
+        $info_request = Strings::packSSH2('Cs3N', MessageType::USERAUTH_INFO_REQUEST, '', '', '', 0);
+        $success = pack('C', MessageType::USERAUTH_SUCCESS);
+        $key = EC::createKey('Ed25519');
+        $tests = [
+            [$key, [pack('C', MessageTypeExtra::USERAUTH_PK_OK), $success], '<- SSH_MSG_USERAUTH_PK_OK'],
+            ['password', [Strings::packSSH2('Cs', MessageTypeExtra::USERAUTH_PASSWD_CHANGEREQ, 'expired')], '<- SSH_MSG_USERAUTH_PASSWD_CHANGEREQ'],
+            [
+                'password',
+                [Strings::packSSH2('CLb', MessageType::USERAUTH_FAILURE, ['keyboard-interactive'], false), $info_request, $success],
+                '<- SSH_MSG_USERAUTH_INFO_REQUEST',
+            ],
+        ];
+
+        foreach ($tests as [$credential, $payloads, $expected]) {
+            $logger = new RecordingLogger();
+            $ssh = new SSH2('localhost');
+            $ssh->setLogger($logger);
+            // the response to the "none" request, which login() sends first
+            $none = Strings::packSSH2('CLb', MessageType::USERAUTH_FAILURE, ['publickey', 'password'], false);
+            $server = $this->connectForLogin($ssh, [$none, ...$payloads]);
+            self::setVar($ssh, 'session_id', 'session id');
+            try {
+                $ssh->login('user', $credential);
+            } catch (ServiceUnavailableException) {
+                // the server wants the password to be changed
+            }
+            fclose($server);
+
+            $this->assertContains($expected, $logger->getMessages());
+        }
     }
 }

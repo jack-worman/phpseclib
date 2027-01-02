@@ -149,7 +149,6 @@ use function rtrim;
 use function str_ends_with;
 use function str_pad;
 use function str_repeat;
-use function str_replace;
 use function str_starts_with;
 use function stream_context_create;
 use function stream_get_contents;
@@ -699,6 +698,13 @@ class SSH2 implements \Stringable
      * @see self::getLog()
      */
     private array $message_log = [];
+
+    /**
+     * Names of the message numbers that the key exchange or authentication method gives another meaning
+     *
+     * @var array<int, string>
+     */
+    private array $message_names = [];
 
     /**
      * Isn't called $logger since subclasses may already have a property with that name
@@ -1693,8 +1699,18 @@ class SSH2 implements \Stringable
             $ourPublicBytes = $ourPrivate->getPublicKey()->getEncodedCoordinates();
             $clientKexInitMessage = MessageTypeExtra::KEX_ECDH_INIT;
             $serverKexReplyMessage = MessageTypeExtra::KEX_ECDH_REPLY;
+            $this->message_names = [
+                MessageTypeExtra::KEX_ECDH_INIT => 'KEX_ECDH_INIT',
+                MessageTypeExtra::KEX_ECDH_REPLY => 'KEX_ECDH_REPLY',
+            ];
         } else {
             if (str_starts_with($this->kex_algorithm, 'diffie-hellman-group-exchange')) {
+                $this->message_names = [
+                    MessageTypeExtra::KEXDH_GEX_REQUEST => 'KEXDH_GEX_REQUEST',
+                    MessageTypeExtra::KEXDH_GEX_GROUP => 'KEXDH_GEX_GROUP',
+                    MessageTypeExtra::KEXDH_GEX_INIT => 'KEXDH_GEX_INIT',
+                    MessageTypeExtra::KEXDH_GEX_REPLY => 'KEXDH_GEX_REPLY',
+                ];
                 $dh_group_sizes_packed = pack(
                     'NNN',
                     $this->kex_dh_group_size_min,
@@ -1707,11 +1723,9 @@ class SSH2 implements \Stringable
                     $dh_group_sizes_packed
                 );
                 $this->send_binary_packet($packet);
-                $this->updateLogHistory('UNKNOWN (34)', 'SSH_MSG_KEXDH_GEX_REQUEST');
 
                 $response = $this->get_binary_packet_or_close(MessageTypeExtra::KEXDH_GEX_GROUP);
                 [, $primeBytes, $gBytes] = Strings::unpackSSH2('Css', $response);
-                $this->updateLogHistory('UNKNOWN (31)', 'SSH_MSG_KEXDH_GEX_GROUP');
 
                 $prime = new BigInteger($primeBytes, -256);
                 $g = new BigInteger($gBytes, -256);
@@ -1734,6 +1748,7 @@ class SSH2 implements \Stringable
                 $clientKexInitMessage = MessageTypeExtra::KEXDH_GEX_INIT;
                 $serverKexReplyMessage = MessageTypeExtra::KEXDH_GEX_REPLY;
             } else {
+                $this->message_names = [];
                 $params = DH::createParameters($this->kex_algorithm);
                 $clientKexInitMessage = MessageType::KEXDH_INIT;
                 $serverKexReplyMessage = MessageType::KEXDH_REPLY;
@@ -1750,14 +1765,6 @@ class SSH2 implements \Stringable
 
         $this->send_binary_packet($data);
 
-        switch ($clientKexInitMessage) {
-            case MessageTypeExtra::KEX_ECDH_INIT:
-                $this->updateLogHistory('SSH_MSG_KEXDH_INIT', 'SSH_MSG_KEX_ECDH_INIT');
-                break;
-            case MessageTypeExtra::KEXDH_GEX_INIT:
-                $this->updateLogHistory('UNKNOWN (32)', 'SSH_MSG_KEXDH_GEX_INIT');
-        }
-
         $response = $this->get_binary_packet_or_close($serverKexReplyMessage);
 
         [
@@ -1772,14 +1779,6 @@ class SSH2 implements \Stringable
             throw new UnexpectedValueException('Server public host key changed');
         }
         $this->server_public_host_key = $server_public_host_key;
-
-        switch ($serverKexReplyMessage) {
-            case MessageTypeExtra::KEX_ECDH_REPLY:
-                $this->updateLogHistory('SSH_MSG_KEXDH_REPLY', 'SSH_MSG_KEX_ECDH_REPLY');
-                break;
-            case MessageTypeExtra::KEXDH_GEX_REPLY:
-                $this->updateLogHistory('UNKNOWN (33)', 'SSH_MSG_KEXDH_GEX_REPLY');
-        }
 
         $this->server_public_host_key = $server_public_host_key;
         [$public_key_format] = Strings::unpackSSH2('s', $server_public_host_key);
@@ -2341,6 +2340,8 @@ class SSH2 implements \Stringable
             );
         }
 
+        $this->message_names[MessageTypeExtra::USERAUTH_PASSWD_CHANGEREQ] = 'USERAUTH_PASSWD_CHANGEREQ';
+
         // pad the password to a multiple of 64 bytes so that the size of the packet doesn't give its length away
         $this->extra_padding = -strlen($password) & 63;
         $this->send_binary_packet($packet, $logged);
@@ -2350,8 +2351,6 @@ class SSH2 implements \Stringable
 
         switch ($type) {
             case MessageTypeExtra::USERAUTH_PASSWD_CHANGEREQ: // in theory, the password can be changed
-                $this->updateLogHistory('SSH_MSG_USERAUTH_INFO_REQUEST', 'SSH_MSG_USERAUTH_PASSWD_CHANGEREQ');
-
                 [$message] = Strings::unpackSSH2('s', $response);
                 $this->disconnect_helper(DisconnectReason::AUTH_CANCELLED_BY_USER);
                 throw new ServiceUnavailableException("The server is wanting you to change the password ($message)");
@@ -2394,6 +2393,7 @@ class SSH2 implements \Stringable
             '', // language tag
             '' // submethods
         );
+        unset($this->message_names[MessageType::USERAUTH_INFO_REQUEST]);
         $this->send_binary_packet($packet);
 
         return $this->keyboard_interactive_process($password);
@@ -2476,8 +2476,6 @@ class SSH2 implements \Stringable
                 // see http://tools.ietf.org/html/rfc4256#section-3.2
                 if (strlen($this->last_interactive_response)) {
                     $this->last_interactive_response = '';
-                } else {
-                    $this->updateLogHistory('UNKNOWN (60)', 'SSH_MSG_USERAUTH_INFO_REQUEST');
                 }
 
                 if (count($responses) < $num_prompts) {
@@ -2500,8 +2498,6 @@ class SSH2 implements \Stringable
                 // the responses can include a password, so their length is hidden, too
                 $this->extra_padding = -strlen(implode('', $responses)) & 63;
                 $this->send_binary_packet($packet, $logged);
-
-                $this->updateLogHistory('UNKNOWN (61)', 'SSH_MSG_USERAUTH_INFO_RESPONSE');
 
                 /*
                    After receiving the response, the server MUST send either an
@@ -2621,6 +2617,8 @@ class SSH2 implements \Stringable
         );
         $part2 = Strings::packSSH2('ss', $signatureType, $publickeyStr);
 
+        $this->message_names[MessageTypeExtra::USERAUTH_PK_OK] = 'USERAUTH_PK_OK';
+
         $packet = $part1 . chr(0) . $part2;
         $this->send_binary_packet($packet);
 
@@ -2643,7 +2641,6 @@ class SSH2 implements \Stringable
             case MessageTypeExtra::USERAUTH_PK_OK:
                 // we'll just take it on faith that the public key blob and the public key algorithm name are as
                 // they should be
-                $this->updateLogHistory('SSH_MSG_USERAUTH_INFO_REQUEST', 'SSH_MSG_USERAUTH_PK_OK');
                 break;
             case MessageType::USERAUTH_SUCCESS:
                 $this->bitmap |= self::MASK_LOGIN;
@@ -4414,8 +4411,8 @@ class SSH2 implements \Stringable
         $since_last = round((hrtime(true) - $this->last_packet) / 1e9, 4);
         $elapsed = round($elapsed, 4);
         $type = ord($payload[0]);
-        $constantName = MessageType::findConstantNameByValue($type);
-        $message = $direction . ' ' . ($constantName !== null ? "SSH_MSG_$constantName" : "UNKNOWN ($type)");
+        $name = $this->message_names[$type] ?? MessageType::findConstantNameByValue($type);
+        $message = $direction . ' ' . ($name !== null ? "SSH_MSG_$name" : "UNKNOWN ($type)");
 
         if (defined('NET_SSH2_LOGGING')) {
             $this->append_log("$message (since last: $since_last, network: {$elapsed}s)", $payload);
@@ -5509,20 +5506,6 @@ class SSH2 implements \Stringable
             }
         }
         return $temp;
-    }
-
-    /**
-     * Update packet types in log history
-     */
-    private function updateLogHistory(string $old, string $new): void
-    {
-        if (defined('NET_SSH2_LOGGING') && NET_SSH2_LOGGING == self::LOG_COMPLEX) {
-            $this->message_number_log[count($this->message_number_log) - 1] = str_replace(
-                $old,
-                $new,
-                $this->message_number_log[count($this->message_number_log) - 1]
-            );
-        }
     }
 
     /**
