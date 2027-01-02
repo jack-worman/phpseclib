@@ -83,11 +83,9 @@ use phpseclib4\Exception\{
 use phpseclib4\Math\BigInteger;
 use phpseclib4\Net\SSH2\{
     ChannelConnectionFailureReason,
-    ConstantLogger,
     DisconnectReason,
     MessageType,
     MessageTypeExtra,
-    PacketLog,
     TerminalMode
 };
 use phpseclib4\System\SSH\Agent;
@@ -139,8 +137,10 @@ use function preg_split;
 use function random_bytes;
 use function round;
 use function rtrim;
+use function sprintf;
 use function str_ends_with;
 use function str_repeat;
+use function str_split;
 use function str_starts_with;
 use function stream_context_create;
 use function stream_get_contents;
@@ -208,41 +208,6 @@ class SSH2 implements \Stringable
     public const CHANNEL_SUBSYSTEM     = 3;
     public const CHANNEL_AGENT_FORWARD = 4;
     public const CHANNEL_KEEP_ALIVE    = 5;
-
-    /**
-     * Returns the message numbers
-     *
-     * @see self::getLog()
-     */
-    public const LOG_SIMPLE = 1;
-    /**
-     * Returns the message content
-     *
-     * @see self::getLog()
-     */
-    public const LOG_COMPLEX = 2;
-    /**
-     * Outputs the content real-time
-     */
-    public const LOG_REALTIME = 3;
-    /**
-     * Dumps the content real-time to a file
-     */
-    public const LOG_REALTIME_FILE = 4;
-    /**
-     * Outputs the message numbers real-time
-     */
-    public const LOG_SIMPLE_REALTIME = 5;
-    /*
-     * Dumps the message numbers real-time
-     */
-    public const LOG_REALTIME_SIMPLE = 5;
-    /**
-     * Make sure that the log never gets larger than this
-     *
-     * @see self::getLog()
-     */
-    public const LOG_MAX_SIZE = 1048576; // 1024 * 1024
 
     /**
      * The maximum number of debug messages that are kept
@@ -689,9 +654,9 @@ class SSH2 implements \Stringable
     /**
      * Isn't called $logger since subclasses may already have a property with that name
      *
-     * @see self::get_packet_logger()
+     * @see self::setLogger()
      */
-    private LoggerInterface|ConstantLogger|null $packet_logger = null;
+    protected ?LoggerInterface $packet_logger = null;
 
     /**
      * @see self::enablePacketContentsLogging()
@@ -2247,7 +2212,7 @@ class SSH2 implements \Stringable
         );
 
         // remove the username and password from the logged packet
-        if ($this->get_packet_logger() === null) {
+        if ($this->packet_logger === null) {
             $logged = null;
         } else {
             $logged = Strings::packSSH2(
@@ -3121,9 +3086,6 @@ class SSH2 implements \Stringable
     public function disconnect(): void
     {
         $this->disconnect_helper(DisconnectReason::BY_APPLICATION);
-        if ($this->packet_logger instanceof ConstantLogger) {
-            $this->packet_logger->close();
-        }
         unset(self::$connections[$this->resourceId]);
     }
 
@@ -4325,7 +4287,7 @@ class SSH2 implements \Stringable
 
     private function log_packet(string $direction, #[\SensitiveParameter] string $payload, int|float $elapsed): void
     {
-        if ($this->get_packet_logger() === null) {
+        if ($this->packet_logger === null) {
             return;
         }
 
@@ -4342,32 +4304,30 @@ class SSH2 implements \Stringable
     }
 
     /**
-     * Returns the logger that setLogger() was called with or, without one, the one that the logging constants create
-     */
-    protected function get_packet_logger(): LoggerInterface|ConstantLogger|null
-    {
-        if ($this->packet_logger === null && ConstantLogger::isEnabled()) {
-            $this->packet_logger = new ConstantLogger();
-        }
-
-        return $this->packet_logger;
-    }
-
-    /**
      * @param array{elapsed: float, ...} $context
      */
     protected function log_packet_record(string $message, array $context, #[\SensitiveParameter] ?string $contents = null): void
     {
-        $logger = $this->get_packet_logger();
-        if ($contents !== null) {
-            if ($logger instanceof ConstantLogger) {
-                // this makes its own hex dumps, since LOG_COMPLEX only needs them once getLog() is called
-                $context['contents'] = $contents;
-            } elseif ($this->packet_logger_contents) {
-                $context['contents'] = trim($this->format_log([$contents], ['']));
-            }
+        if ($contents !== null && $this->packet_logger_contents) {
+            $context['contents'] = self::hex_dump($contents);
         }
-        $logger?->debug($message, $context);
+        $this->packet_logger?->debug($message, $context);
+    }
+
+    private static function hex_dump(#[\SensitiveParameter] string $contents): string
+    {
+        $output = '';
+        for ($i = 0; $i < strlen($contents); $i += 16) {
+            $fragment = substr($contents, $i, 16);
+            $hex = implode(':', str_split(bin2hex($fragment), 2));
+            // replace non ASCII printable characters with dots
+            // http://en.wikipedia.org/wiki/ASCII#ASCII_printable_characters
+            // also replace < with a . since < messes up the output on web browsers
+            $raw = preg_replace('#[^\x20-\x7E]|<#', '.', $fragment);
+            $output .= sprintf("%08x  %-49s%s\r\n", $i, $hex, $raw);
+        }
+
+        return trim($output);
     }
 
     /**
@@ -4500,8 +4460,7 @@ class SSH2 implements \Stringable
     /**
      * Sets a PSR-3 logger that gets a debug record for every packet that's sent or received
      *
-     * The records have the type and size of a packet and how long it took, in seconds. This logger
-     * replaces the one that NET_SSH2_LOGGING and NET_SFTP_LOGGING create, so getLog() and getSFTPLog() return null.
+     * The records have the type and size of a packet and how long it took, in seconds.
      *
      * @see self::enablePacketContentsLogging()
      */
@@ -4529,31 +4488,6 @@ class SSH2 implements \Stringable
     public function disablePacketContentsLogging(): void
     {
         $this->packet_logger_contents = false;
-    }
-
-    /**
-     * Returns a log of the packets that have been sent and received.
-     *
-     * Returns a string if NET_SSH2_LOGGING == self::LOG_COMPLEX, an array if NET_SSH2_LOGGING == self::LOG_SIMPLE and false if !defined('NET_SSH2_LOGGING')
-     *
-     * @return list<string>|string|null
-     */
-    public function getLog(): array|string|null
-    {
-        $logger = $this->get_packet_logger();
-
-        return $logger instanceof ConstantLogger ? $logger->getLog() : null;
-    }
-
-    /**
-     * Formats a log for printing
-     *
-     * @param list<string> $message_log
-     * @param list<string> $message_number_log
-     */
-    protected function format_log(array $message_log, array $message_number_log): string
-    {
-        return PacketLog::format($message_log, $message_number_log);
     }
 
     /**

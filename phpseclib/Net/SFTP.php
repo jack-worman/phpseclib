@@ -56,7 +56,7 @@ use phpseclib4\Net\SFTP\{
     PacketType as SFTPPacketType,
     StatusCode
 };
-use phpseclib4\Net\SSH2\{ConstantLogger, DisconnectReason};
+use phpseclib4\Net\SSH2\DisconnectReason;
 use phpseclib4\Net\SSH2\MessageType as SSH2MessageType;
 
 use function array_diff;
@@ -2989,26 +2989,12 @@ class SFTP extends SSH2
 
     private function log_sftp_packet(string $direction, int $type, #[\SensitiveParameter] string $data, int|float $elapsed): void
     {
-        if ($this->get_packet_logger() === null) {
+        if ($this->packet_logger === null) {
             return;
         }
 
         $message = "$direction SSH_FXP_" . (SFTPPacketType::findConstantNameByValue($type) ?? "UNKNOWN ($type)");
         $this->log_packet_record($message, ['size' => strlen($data), 'elapsed' => round($elapsed, 4)], $data);
-    }
-
-    /**
-     * Returns a log of the packets that have been sent and received.
-     *
-     * Returns a string if PacketType::LOGGING == self::LOG_COMPLEX, an array if PacketType::LOGGING == self::LOG_SIMPLE and false if !defined('NET_SFTP_LOGGING')
-     *
-     * @return list<string>|string|null
-     */
-    public function getSFTPLog(): array|string|null
-    {
-        $logger = $this->get_packet_logger();
-
-        return $logger instanceof ConstantLogger ? $logger->getSFTPLog() : null;
     }
 
     /**
