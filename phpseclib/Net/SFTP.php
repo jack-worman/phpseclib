@@ -40,7 +40,6 @@ use phpseclib4\Exception\{
     ConnectionClosedException,
     FileSystemException,
     InvalidArgumentException,
-    InvalidModeException,
     InvalidStateException,
     ServiceUnavailableException,
     SSHChannelExitSignalException,
@@ -57,7 +56,7 @@ use phpseclib4\Net\SFTP\{
     PacketType as SFTPPacketType,
     StatusCode
 };
-use phpseclib4\Net\SSH2\DisconnectReason;
+use phpseclib4\Net\SSH2\{ConstantLogger, DisconnectReason};
 use phpseclib4\Net\SSH2\MessageType as SSH2MessageType;
 
 use function array_diff;
@@ -228,47 +227,6 @@ class SFTP extends SSH2
      * @see self::chdir()
      */
     private string|bool $pwd = false;
-
-    /**
-     * @var list<string>
-     * @see self::getLog()
-     */
-    private array $packet_type_log = [];
-
-    /**
-     * @var list<string>
-     * @see self::getLog()
-     */
-    private array $packet_log = [];
-
-    /**
-     * Real-time log file pointer
-     *
-     * @see self::_append_log()
-     * @var resource|closed-resource
-     */
-    private mixed $realtime_log_file;
-
-    /**
-     * Real-time log file size
-     *
-     * @see self::_append_log()
-     */
-    private ?int $realtime_log_size = null;
-
-    /**
-     * Real-time log file wrap boolean
-     *
-     * @see self::_append_log()
-     */
-    private ?bool $realtime_log_wrap = null;
-
-    /**
-     * Current log size
-     *
-     * Should never exceed self::LOG_MAX_SIZE
-     */
-    private ?int $log_size = null;
 
     /**
      * Error information
@@ -2879,12 +2837,8 @@ class SFTP extends SSH2
         $this->send_channel_packet(self::CHANNEL, $packets);
         $stop = hrtime(true);
         $this->pending_replies += count($requests);
-        if (defined('NET_SFTP_LOGGING')) {
-            $packet_type = '-> SSH_FXP_' . SFTPPacketType::getConstantNameByValue($type) .
-                ' (' . round(($stop - $start) / 1e9, 4) . 's)';
-            foreach ($requests as $data) {
-                $this->append_log($packet_type, $data);
-            }
+        foreach ($requests as $data) {
+            $this->log_sftp_packet('->', $type, $data, ($stop - $start) / 1e9);
         }
     }
 
@@ -3015,11 +2969,7 @@ class SFTP extends SSH2
 
         $packet = Strings::shift($this->packet_buffer, $length);
 
-        if (defined('NET_SFTP_LOGGING')) {
-            $packet_type = '<- SSH_FXP_' . SFTPPacketType::getConstantNameByValue($this->packet_type) .
-                ' (' . round(($stop - $start) / 1e9, 4) . 's)';
-            $this->append_log($packet_type, $packet);
-        }
+        $this->log_sftp_packet('<-', $this->packet_type, $packet, ($stop - $start) / 1e9);
 
         if (isset($request_id) && $this->use_request_id && $packet_id != $request_id) {
             // only replies to requests that are still outstanding can arrive before the one that's being waited for
@@ -3037,27 +2987,14 @@ class SFTP extends SSH2
         return $packet;
     }
 
-    /**
-     * Logs data packets
-     *
-     * Makes sure that only the last 1MB worth of packets will be logged
-     */
-    private function append_log(string $message_number, string $message): void
+    private function log_sftp_packet(string $direction, int $type, #[\SensitiveParameter] string $data, int|float $elapsed): void
     {
-        if (!defined('NET_SFTP_LOGGING')) {
-            throw new InvalidModeException('Logging is not enabled');
+        if ($this->get_packet_logger() === null) {
+            return;
         }
-        $this->append_log_helper(
-            NET_SFTP_LOGGING,
-            $message_number,
-            $message,
-            $this->packet_type_log,
-            $this->packet_log,
-            $this->log_size,
-            $this->realtime_log_file,
-            $this->realtime_log_wrap,
-            $this->realtime_log_size
-        );
+
+        $message = "$direction SSH_FXP_" . (SFTPPacketType::findConstantNameByValue($type) ?? "UNKNOWN ($type)");
+        $this->log_packet_record($message, ['size' => strlen($data), 'elapsed' => round($elapsed, 4)], $data);
     }
 
     /**
@@ -3069,14 +3006,9 @@ class SFTP extends SSH2
      */
     public function getSFTPLog(): array|string|null
     {
-        if (!defined('NET_SFTP_LOGGING')) {
-            return null;
-        }
+        $logger = $this->get_packet_logger();
 
-        return match (NET_SFTP_LOGGING) {
-            self::LOG_COMPLEX => $this->format_log($this->packet_log, $this->packet_type_log),
-            default => $this->packet_type_log
-        };
+        return $logger instanceof ConstantLogger ? $logger->getSFTPLog() : null;
     }
 
     /**
